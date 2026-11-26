@@ -39,7 +39,7 @@ data class DiscoverUiState(
     val previewLoading: Boolean = false,
     val previewError: String? = null,
     /** One-line "what is this about" hints, filled as topics are previewed. */
-    val hints: Map<String, TopicHint> = emptyMap(),
+    val hints: Map<Long, TopicHint> = emptyMap(),
 ) {
     val selectionMode: Boolean get() = selection.isNotEmpty()
     val visiblePublications: List<PublicationEntity>
@@ -47,7 +47,7 @@ data class DiscoverUiState(
         else publications.filter {
             it.title.contains(query, ignoreCase = true) ||
                 it.slug.contains(query, ignoreCase = true) ||
-                hints[it.slug]?.summary?.contains(query, ignoreCase = true) == true
+                hints[it.id]?.summary?.contains(query, ignoreCase = true) == true
         }
 }
 
@@ -65,7 +65,7 @@ private data class DiscoverInput(
     val preview: TopicPreview? = null,
     val previewLoading: Boolean = false,
     val previewError: String? = null,
-    val hints: Map<String, TopicHint> = emptyMap(),
+    val hints: Map<Long, TopicHint> = emptyMap(),
 )
 
 class DiscoverViewModel : ViewModel() {
@@ -142,12 +142,12 @@ class DiscoverViewModel : ViewModel() {
         viewModelScope.launch {
             publications.collect { pubs ->
                 val known = _input.value.hints
-                pubs.filter { it.slug !in known }.take(PREFETCH_LIMIT).forEach { pub ->
+                pubs.filter { it.id !in known }.take(PREFETCH_LIMIT).forEach { pub ->
                     val preview = runCatching {
                         repository.previewIndex(OWNER, REPO, pub.releaseName, pub.slug)
                     }.getOrNull()
                     val hint = TopicHint(preview?.summary, preview?.pageCount ?: 0)
-                    _input.update { it.copy(hints = it.hints + (pub.slug to hint)) }
+                    _input.update { it.copy(hints = it.hints + (pub.id to hint)) }
                 }
             }
         }
@@ -238,7 +238,7 @@ class DiscoverViewModel : ViewModel() {
                         null
                     },
                     hints = if (preview != null && !preview.isEmpty) {
-                        it.hints + (pub.slug to TopicHint(preview.summary, preview.pageCount))
+                        it.hints + (pub.id to TopicHint(preview.summary, preview.pageCount))
                     } else {
                         it.hints
                     },

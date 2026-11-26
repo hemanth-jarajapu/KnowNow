@@ -1,6 +1,8 @@
 package com.passion.knownow.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -68,6 +70,24 @@ data class ReadingProgressEntity(
     @PrimaryKey val documentId: Long,
     val progressPercent: Float = 0f,
     val lastReadAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Full-text index for downloaded pages.
+ *
+ * Kept as a standalone FTS4 table rather than an external-content table: the body is not stored
+ * in `documents`, and a standalone index lets the downloader write the text it has already read
+ * without a second trip through the file system.
+ */
+@Fts4
+@Entity(tableName = "document_fts")
+data class DocumentFtsEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "rowid")
+    val documentId: Long,
+    val title: String,
+    val description: String = "",
+    val body: String = "",
 )
 
 @Entity(

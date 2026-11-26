@@ -14,7 +14,11 @@ import com.passion.knownow.data.db.KnowNowDatabase
 import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.data.network.HttpFetcher
 import com.passion.knownow.data.work.DownloadWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -34,6 +38,19 @@ class DownloadRepository(
 
     private val mutex = Mutex()
     private val inFlight = mutableSetOf<Long>()
+
+    private val recovery = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // A process kill leaves the row in RUNNING, but WorkManager no longer has a job for
+        // it. Requeue it once so the queue self-heals instead of showing a permanent 0%.
+        recovery.launch {
+            runCatching {
+                db.downloadTaskDao().requeueRunning()
+                pump()
+            }
+        }
+    }
 
     suspend fun enqueue(publications: List<PublicationEntity>, refresh: Boolean = false) {
         // The queue is mutated from the UI and from the worker's completion callback at the
@@ -71,10 +88,10 @@ class DownloadRepository(
             enqueue(listOf(pub), refresh = true)
         } else {
             db.downloadTaskDao().resetForRefresh(existing.id)
-            mutex.withLock {
-                inFlight += existing.id
-                enqueueTask(existing.copy(state = DownloadState.QUEUED), ExistingWorkPolicy.REPLACE)
-            }
+            mutex.withLock { inFlight.remove(existing.id) }
+            // Let the queue decide how many refreshes run at once instead of bypassing the
+            // concurrency cap with a direct enqueue.
+            pump()
         }
     }
 
@@ -98,7 +115,14 @@ class DownloadRepository(
         db.downloadTaskDao().setState(id, DownloadState.CANCELLED)
         mutex.withLock { inFlight.remove(id) }
         workManager.cancelUniqueWork(tag(id))
-        task?.let { deletePartFiles(File(context.filesDir, "docs/${it.releaseName}/${it.slug}")) }
+        task?.let {
+            // Cancelling a refresh must not throw away the copy that is already readable. Only
+            // a topic that was never fully downloaded owns the files under its directory.
+            val publication = db.publicationDao().getById(it.publicationId)
+            if (publication?.status != "READY") {
+                deleteTopicFiles(File(context.filesDir, "docs/${it.releaseName}/${it.slug}"))
+            }
+        }
         db.downloadTaskDao().delete(id)
         pump()
     }
@@ -152,7 +176,10 @@ class DownloadRepository(
     private suspend fun cancelTask(task: DownloadTaskEntity) {
         db.downloadTaskDao().setState(task.id, DownloadState.CANCELLED)
         workManager.cancelUniqueWork(tag(task.id))
-        deletePartFiles(File(context.filesDir, "docs/${task.releaseName}/${task.slug}"))
+        val publication = db.publicationDao().getById(task.publicationId)
+        if (publication?.status != "READY") {
+            deleteTopicFiles(File(context.filesDir, "docs/${task.releaseName}/${task.slug}"))
+        }
         db.downloadTaskDao().delete(task.id)
     }
 
@@ -178,9 +205,9 @@ class DownloadRepository(
         workManager.enqueueUniqueWork(tag(task.id), policy, request)
     }
 
-    private fun deletePartFiles(dir: File) {
+    private fun deleteTopicFiles(dir: File) {
         if (!dir.exists()) return
-        dir.walkTopDown().filter { it.isFile && it.name.endsWith(".part") }.forEach { it.delete() }
+        runCatching { dir.deleteRecursively() }
     }
 
     companion object {

@@ -21,6 +21,9 @@ interface BookmarkDao {
     @Query("DELETE FROM bookmarks WHERE documentId = :id")
     suspend fun delete(id: Long)
 
+    @Query("DELETE FROM bookmarks WHERE documentId IN (:ids)")
+    suspend fun deleteByDocumentIds(ids: List<Long>)
+
     @Query("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE documentId = :id)")
     fun isBookmarked(id: Long): Flow<Boolean>
 }
@@ -76,4 +79,10 @@ interface ReadingProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: ReadingProgressEntity)
+
+    @Query("DELETE FROM reading_progress WHERE documentId IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("DELETE FROM reading_progress")
+    suspend fun clear()
 }

@@ -1,4 +1,4 @@
-package com.passion.knownow.ui.screens
+﻿package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,15 +86,18 @@ fun OfflineScreen(
     var query by remember { mutableStateOf("") }
     var topicFilter by remember { mutableStateOf<Long?>(null) }
 
-    val filtered = remember(state.docs, query, topicFilter) {
+    val effectiveFilter = topicFilter?.takeIf { id -> state.topics.any { it.id == id } }
+    val filtered = remember(state.docs, query, effectiveFilter) {
         state.docs.filter { doc ->
-            (topicFilter == null || doc.topicId == topicFilter) &&
-                (query.isBlank() || doc.title.contains(query, ignoreCase = true))
+            (effectiveFilter == null || doc.topicId == effectiveFilter) &&
+                (query.isBlank() ||
+                    doc.title.contains(query, ignoreCase = true) ||
+                    doc.description?.contains(query, ignoreCase = true) == true)
         }
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -102,8 +106,13 @@ fun OfflineScreen(
                 Text("OFFLINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text("Your offline library", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                 Text(
-                    if (state.docs.isEmpty()) "Nothing downloaded yet"
-                    else "${state.docs.size} pages · ${state.topics.size} topics available without a connection",
+                    if (state.docs.isEmpty()) {
+                        "Nothing downloaded yet"
+                    } else {
+                        "${com.passion.knownow.ui.components.formatCount(state.docs.size)} pages · ${state.topics.size} " +
+                            (if (state.topics.size == 1) "topic" else "topics") +
+                            " available without a connection"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -153,18 +162,24 @@ fun OfflineScreen(
                     ) {
                         item {
                             FilterChip(
-                                selected = topicFilter == null,
+                                selected = effectiveFilter == null,
                                 onClick = { topicFilter = null },
                                 label = { Text("All topics") },
                             )
                         }
                         items(state.topics, key = { it.id }) { topic ->
                             FilterChip(
-                                selected = topicFilter == topic.id,
+                                selected = effectiveFilter == topic.id,
                                 onClick = {
                                     topicFilter = if (topicFilter == topic.id) null else topic.id
                                 },
-                                label = { Text(topic.title, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        topic.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
@@ -182,9 +197,10 @@ fun OfflineScreen(
                     }
                 }
             } else {
-                val grouped = filtered.groupBy { it.topicTitle }
-                grouped.forEach { (topicTitle, docs) ->
-                    item(key = "header-$topicTitle") {
+                val grouped = filtered.groupBy { it.topicId }
+                grouped.forEach { (topicId, docs) ->
+                    val topicTitle = docs.first().topicTitle
+                    item(key = "header-$topicId") {
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -210,8 +226,8 @@ fun OfflineScreen(
                 }
             }
 
-            if (topicFilter != null) {
-                val topic = state.topics.firstOrNull { it.id == topicFilter }
+            if (effectiveFilter != null) {
+                val topic = state.topics.firstOrNull { it.id == effectiveFilter }
                 if (topic != null) {
                     item {
                         Surface(

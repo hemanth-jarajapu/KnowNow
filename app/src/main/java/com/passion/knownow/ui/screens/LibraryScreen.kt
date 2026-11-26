@@ -139,7 +139,7 @@ fun LibraryScreen(
                     icon = Icons.Filled.DownloadDone,
                     value = state.topicCount.toString(),
                     label = if (state.topicCount == 1) "Topic offline" else "Topics offline",
-                    subLabel = "${state.documentCount} pages",
+                    subLabel = "${com.passion.knownow.ui.components.formatCount(state.documentCount)} pages",
                     tint = Mint,
                     onClick = onOpenOffline,
                     modifier = Modifier.weight(1f),

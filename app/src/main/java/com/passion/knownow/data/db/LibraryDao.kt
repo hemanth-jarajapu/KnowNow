@@ -32,6 +32,7 @@ data class OfflineDocRow(
     val readingTimeMinutes: Int?,
     val progressPercent: Float?,
     val lastReadAt: Long?,
+    val description: String? = null,
 )
 
 data class SearchRow(
@@ -40,6 +41,8 @@ data class SearchRow(
     val topicTitle: String,
     val readingTimeMinutes: Int?,
     val description: String?,
+    /** FTS snippet with `[` `]` around matching terms; null for a plain title/description hit. */
+    val snippet: String? = null,
 )
 
 @Dao
@@ -70,6 +73,9 @@ interface LibraryDao {
     @Query("SELECT DISTINCT documentId FROM notes WHERE isOrphaned = 0")
     fun observeNoteDocumentIds(): Flow<List<Long>>
 
+    @Query("SELECT COUNT(*) FROM notes WHERE isOrphaned = 0")
+    fun observeNoteCount(): Flow<Int>
+
     /** Bookmarks joined with their document so the list can show real titles. */
     @Query(
         """
@@ -88,7 +94,7 @@ interface LibraryDao {
     @Query(
         """
         SELECT d.id AS id, d.title AS title, pub.title AS topicTitle, pub.id AS topicId,
-               d.readingTimeMinutes AS readingTimeMinutes,
+               d.readingTimeMinutes AS readingTimeMinutes, d.description AS description,
                r.progressPercent AS progressPercent, r.lastReadAt AS lastReadAt
         FROM documents d
         INNER JOIN publications pub ON pub.id = d.publicationId
@@ -111,9 +117,30 @@ interface LibraryDao {
         INNER JOIN publications pub ON pub.id = d.publicationId
         WHERE d.title LIKE '%' || :q || '%'
            OR IFNULL(d.description, '') LIKE '%' || :q || '%'
+           OR d.relativePath LIKE '%' || :q || '%'
         ORDER BY CASE WHEN d.title LIKE :q || '%' THEN 0 ELSE 1 END, d.title ASC
         LIMIT 100
         """
     )
     fun searchDocs(q: String): Flow<List<SearchRow>>
+
+    /**
+     * Full-text search over page bodies. `snippet` returns the matching passage with the
+     * markers the UI turns into highlights, so a hit inside a long reference table is still
+     * explainable instead of being an opaque title.
+     */
+    @Query(
+        """
+        SELECT d.id AS id, d.title AS title, pub.title AS topicTitle,
+               d.readingTimeMinutes AS readingTimeMinutes, d.description AS description,
+               snippet(document_fts, '[', ']', '…', -1, 18) AS snippet
+        FROM document_fts
+        INNER JOIN documents d ON d.id = document_fts.rowid
+        INNER JOIN publications pub ON pub.id = d.publicationId
+        WHERE document_fts MATCH :q
+        ORDER BY d.title ASC
+        LIMIT 100
+        """
+    )
+    fun searchFts(q: String): Flow<List<SearchRow>>
 }

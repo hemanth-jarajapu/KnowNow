@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -24,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,7 +50,9 @@ fun SettingsScreen(onBackClick: () -> Unit) {
     val dynamicColor by vm.dynamicColor.collectAsState()
     val tokenFlow by vm.gitHubToken.collectAsState()
     var token by remember(tokenFlow) { mutableStateOf(tokenFlow) }
+    var showClearHistory by remember { mutableStateOf(false) }
     val scale by vm.fontScale.collectAsState()
+    val allowMetered by vm.allowMeteredDownloads.collectAsState()
 
     Scaffold(
         topBar = {
@@ -136,7 +140,7 @@ fun SettingsScreen(onBackClick: () -> Unit) {
             ToggleRow(
                 title = "Download on metered networks",
                 subtitle = "Otherwise downloads wait for Wi-Fi",
-                checked = vm.allowMeteredDownloads.collectAsState().value,
+                checked = allowMetered,
                 onChange = vm::setAllowMeteredDownloads,
             )
 
@@ -160,8 +164,45 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                 singleLine = true,
             )
             Button(onClick = { vm.saveGitHubToken(token) }) { Text("Save token") }
+
+            Text(
+                "Maintenance",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = vm::rebuildSearchIndex) { Text("Rebuild search index") }
+                TextButton(onClick = { showClearHistory = true }) { Text("Clear reading history") }
+            }
+            Text(
+                "Rebuilding is useful after a large download; reading history resets resume positions but keeps bookmarks and notes.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    if (showClearHistory) {
+        AlertDialog(
+            onDismissRequest = { showClearHistory = false },
+            title = { Text("Clear reading history?") },
+            text = {
+                Text(
+                    "Resume positions and “recently read” will be removed. Bookmarks, notes and highlights stay."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearHistory = false
+                    vm.clearReadingHistory()
+                }) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistory = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 

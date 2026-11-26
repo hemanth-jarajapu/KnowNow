@@ -1,33 +1,230 @@
 package com.passion.knownow.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.passion.knownow.data.ServiceLocator
+import com.passion.knownow.data.db.HighlightRow
+import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.relativeTime
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HighlightsScreen(onBackClick: () -> Unit) {
-    val highlights by ServiceLocator.database.highlightDao().observeAll().collectAsState(initial = emptyList())
-    Scaffold(topBar = { TopAppBar(title = { Text("Highlights") }) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            items(highlights, key = { it.id }) { h ->
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Text(h.text, style = MaterialTheme.typography.bodyMedium)
-                    h.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+fun HighlightsScreen(
+    onBackClick: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+) {
+    val db = ServiceLocator.database
+    val scope = rememberCoroutineScope()
+    val rows by remember { db.highlightDao().observeAllWithDocument() }
+        .collectAsState(initial = emptyList())
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(rows, query) {
+        if (query.isBlank()) {
+            rows
+        } else {
+            rows.filter {
+                it.text.contains(query, ignoreCase = true) ||
+                    it.note?.contains(query, ignoreCase = true) == true ||
+                    it.documentTitle?.contains(query, ignoreCase = true) == true
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Highlights", fontWeight = FontWeight.Bold)
+                        if (rows.isNotEmpty()) {
+                            Text(
+                                "${rows.size} saved passage${if (rows.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (rows.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                EmptyState(
+                    title = "No highlights yet",
+                    body = "Save a passage from the reader's Highlights sheet and it will be collected here, with a link back to the page.",
+                )
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    placeholder = { Text("Find a highlight") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                )
+                if (filtered.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        EmptyState(
+                            title = "Nothing matches “$query”",
+                            body = "Try a word from the passage, your note, or the page title.",
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(filtered, key = { it.id }) { row ->
+                            HighlightCard(
+                                row = row,
+                                onOpen = { onOpenDocument(row.documentId) },
+                                onDelete = {
+                                    scope.launch {
+                                        runCatching { db.highlightDao().deleteById(row.id) }
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surface,
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 14.dp, top = 14.dp, end = 4.dp, bottom = 14.dp)) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(width = 4.dp, height = 18.dp)
+                            .clip(CircleShape)
+                            .background(scheme.tertiary),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Highlighted ${relativeTime(row.createdAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    row.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                row.note?.takeIf { it.isNotBlank() }?.let { note ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    buildString {
+                        row.documentTitle?.takeIf { it.isNotBlank() }?.let { append(it) }
+                        row.topicTitle?.takeIf { it.isNotBlank() }?.let {
+                            if (isNotEmpty()) append(" · ")
+                            append(it)
+                        }
+                    }.ifBlank { "Source page removed" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onOpen, enabled = row.documentTitle != null) {
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open page",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = "Delete highlight",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

@@ -32,6 +32,9 @@ interface PublicationDao {
     @Query("SELECT * FROM publications WHERE id = :id")
     suspend fun getById(id: Long): PublicationEntity?
 
+    @Query("SELECT * FROM publications WHERE id = :id")
+    fun observeById(id: Long): Flow<PublicationEntity?>
+
     @Query("SELECT * FROM publications WHERE releaseName = :releaseName AND slug = :slug LIMIT 1")
     suspend fun getByReleaseAndSlug(releaseName: String, slug: String): PublicationEntity?
 
@@ -39,8 +42,14 @@ interface PublicationDao {
     @Query("SELECT * FROM publications WHERE slug = :slug ORDER BY downloadedAt DESC LIMIT 1")
     suspend fun getBySlug(slug: String): PublicationEntity?
 
-    @Query("UPDATE publications SET status = :status, downloadedAt = :at, docCount = :count WHERE id = :id")
-    suspend fun markReady(id: Long, at: Long, count: Int, status: String = "READY")
+    @Query("UPDATE publications SET status = :status, downloadedAt = :at, docCount = :count, totalBytes = :bytes WHERE id = :id")
+    suspend fun markReady(
+        id: Long,
+        at: Long,
+        count: Int,
+        bytes: Long,
+        status: String = "READY",
+    )
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<PublicationEntity>): List<Long>
@@ -90,6 +99,19 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE relativePath LIKE '%' || :suffix ORDER BY id ASC LIMIT 1")
     suspend fun findByPathSuffix(suffix: String): DocumentEntity?
 
+    /**
+     * Same fallback, scoped to one topic. Link resolution must never silently jump to a
+     * same-named page in a different topic.
+     */
+    @Query(
+        """
+        SELECT * FROM documents
+        WHERE publicationId = :publicationId AND relativePath LIKE '%' || :suffix
+        ORDER BY id ASC LIMIT 1
+        """
+    )
+    suspend fun findByPublicationAndPathSuffix(publicationId: Long, suffix: String): DocumentEntity?
+
     @Query("SELECT * FROM documents WHERE publicationId = :publicationId")
     suspend fun getAllForPublication(publicationId: Long): List<DocumentEntity>
 
@@ -101,4 +123,25 @@ interface DocumentDao {
 
     @Query("DELETE FROM documents WHERE publicationId = :publicationId")
     suspend fun deleteForPublication(publicationId: Long)
+
+    @Query("DELETE FROM documents WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("SELECT * FROM documents WHERE id NOT IN (SELECT rowid FROM document_fts) LIMIT :limit")
+    suspend fun getUnindexed(limit: Int): List<DocumentEntity>
+}
+
+@Dao
+interface DocumentFtsDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<DocumentFtsEntity>)
+
+    @Query("DELETE FROM document_fts WHERE rowid IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("DELETE FROM document_fts")
+    suspend fun clear()
+
+    @Query("SELECT COUNT(*) FROM document_fts")
+    suspend fun count(): Int
 }

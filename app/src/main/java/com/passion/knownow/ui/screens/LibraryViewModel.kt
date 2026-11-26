@@ -29,9 +29,9 @@ class LibraryViewModel : ViewModel() {
         dao.observeOfflineDocCount(),
         dao.observePublicationCount(),
         dao.observeBookmarkIds(),
-        dao.observeNoteDocumentIds(),
+        dao.observeNoteCount(),
     ) { docs, topics, bookmarks, notes ->
-        Counts(docs, topics, bookmarks.size, notes.size)
+        Counts(docs, topics, bookmarks.size, notes)
     }
 
     val state: StateFlow<LibraryUiState> = combine(

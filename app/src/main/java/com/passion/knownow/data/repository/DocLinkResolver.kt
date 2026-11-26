@@ -26,6 +26,9 @@ sealed interface DocLinkTarget {
     /** The topic is downloaded but this page isn't part of it (e.g. an older copy). */
     data class Unavailable(val topicTitle: String, val webUrl: String) : DocLinkTarget
 
+    /** An in-page `#fragment`; the reader scrolls to the matching heading. */
+    data class Anchor(val fragment: String) : DocLinkTarget
+
     /** Anything else: a community post, a support case, a page from an unknown topic. */
     data class External(val url: String) : DocLinkTarget
 }
@@ -48,6 +51,9 @@ class DocLinkResolver(private val db: KnowNowDatabase) {
     ): DocLinkTarget = withContext(Dispatchers.IO) {
         val target = uri.trim()
         if (target.isEmpty()) return@withContext DocLinkTarget.External(uri)
+        if (target.startsWith("#") && target.length > 1) {
+            return@withContext DocLinkTarget.Anchor(target.removePrefix("#"))
+        }
 
         val reference = DocNormalizer.parseReference(target)
             ?: relativeReference(target, currentSlug, currentPagePath)
@@ -95,7 +101,9 @@ class DocLinkResolver(private val db: KnowNowDatabase) {
         }
         runCatching { dao.findBySlugAndPath(slug, path) }.getOrNull()?.let { return it }
         runCatching { dao.findBySlugAndPath(slug, "$path.md") }.getOrNull()?.let { return it }
-        return runCatching { dao.findByPathSuffix(fileName) }.getOrNull()
+        return publication?.let { pub ->
+            runCatching { dao.findByPublicationAndPathSuffix(pub.id, fileName) }.getOrNull()
+        }
     }
 
     /** The published web page for a document, used when it can't be served offline. */
@@ -103,8 +111,7 @@ class DocLinkResolver(private val db: KnowNowDatabase) {
         if (original.startsWith("http://") || original.startsWith("https://")) {
             if (DocNormalizer.webDocReference(original) != null) return original
         }
-        val page = path.removeSuffix(".md").removeSuffix(".html")
-        return "https://www.servicenow.com/docs/r/$slug/$page.html"
+        return DocNormalizer.webUrl(slug, path)
     }
 
     private fun decode(path: String): String =

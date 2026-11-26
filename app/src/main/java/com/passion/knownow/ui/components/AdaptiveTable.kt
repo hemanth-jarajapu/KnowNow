@@ -1,6 +1,14 @@
-package com.passion.knownow.ui.components
+﻿package com.passion.knownow.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,70 +16,81 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.passion.knownow.core.rendering.ColumnAlignment
 import com.passion.knownow.core.rendering.TableKind
 import com.passion.knownow.core.rendering.TableModel
+import kotlin.math.max
 
 /**
- * Reference tables, rendered for a phone rather than a desktop.
+ * A table that keeps its structure instead of flattening every row into "label / everything
+ * else".
  *
- * The first column is treated as the label of a definition and gets a fixed 40% share, the
- * remaining cells flow as prose. That keeps "Field | Description" tables readable instead of
- * the even 50/50 split a generic markdown renderer produces.
+ * Two-column reference tables read best as a definition list. Three or more columns are a
+ * different problem: a phone cannot show four columns without either shrinking text to nothing
+ * or hiding the relationship between cells. The default there is a stacked card per row, with
+ * the header repeated beside each value, and a single tap switches to a horizontally scrollable
+ * grid for readers who want to compare rows side by side. The choice is remembered per table.
  */
 @Composable
 fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
-    if (model.rows.isEmpty() && model.header.isEmpty()) return
+    if (model.isEmpty) return
     val scheme = MaterialTheme.colorScheme
+    val columns = model.columnCount
+    var gridMode by rememberSaveable(model.header, model.rows.size) { mutableStateOf(false) }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = scheme.surfaceVariant.copy(alpha = 0.4f),
-    ) {
-        Column(Modifier.padding(vertical = 6.dp)) {
-            if (model.header.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Text(
-                        model.header.first(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(LABEL_WEIGHT),
-                    )
-                    Text(
-                        model.header.drop(1).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(VALUE_WEIGHT),
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val available = maxWidth
+        val compact = available < 620.dp
+        val useGrid = columns > 2 && (gridMode || !compact)
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                if (model.caption != null || columns > 2) {
+                    TableBar(
+                        model = model,
+                        columns = columns,
+                        gridMode = useGrid,
+                        canToggle = compact,
+                        onToggle = { gridMode = !gridMode },
                     )
                 }
-                HorizontalDivider(
-                    color = scheme.outlineVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            model.rows.forEachIndexed { index, row ->
-                TableRow(row)
-                if (index != model.rows.lastIndex) {
-                    HorizontalDivider(
-                        color = scheme.outlineVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
+                when {
+                    columns <= 1 -> ListBody(model)
+                    columns == 2 -> PropertiesBody(model)
+                    useGrid -> GridBody(model, available)
+                    else -> StackedBody(model)
                 }
             }
         }
@@ -79,47 +98,325 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TableRow(row: List<String>) {
-    val scheme = MaterialTheme.colorScheme
-    val label = row.firstOrNull().orEmpty()
-    val type = if (row.size >= 3) row[1] else ""
-    val value = if (row.size >= 3) {
-        row.drop(2).filter { it.isNotBlank() }.joinToString(" · ")
-    } else {
-        row.getOrElse(1) { "" }
-    }
-
+private fun TableBar(
+    model: TableModel,
+    columns: Int,
+    gridMode: Boolean,
+    canToggle: Boolean,
+    onToggle: () -> Unit,
+) {
+    val context = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(LABEL_WEIGHT)) {
-            if (label.isNotBlank()) {
+        Column(Modifier.weight(1f)) {
+            model.caption?.let {
                 Text(
-                    label,
-                    style = MaterialTheme.typography.titleSmall,
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            if (type.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    type,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.primary,
+            Text(
+                when {
+                    columns <= 1 -> "${model.rows.size} entries"
+                    model.header.isNotEmpty() -> model.header.joinToString(" · ")
+                    else -> "$columns columns · ${model.rows.size} rows"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { copyTable(context, model) }, modifier = Modifier.width(40.dp)) {
+            Icon(
+                Icons.Filled.ContentCopy,
+                contentDescription = "Copy table",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (canToggle) {
+            IconButton(onClick = onToggle, modifier = Modifier.width(40.dp)) {
+                Icon(
+                    if (gridMode) Icons.Filled.ViewAgenda else Icons.Filled.TableRows,
+                    contentDescription = if (gridMode) "Card view" else "Table view",
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            if (value.isBlank()) "—" else value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-            modifier = Modifier.weight(VALUE_WEIGHT),
-        )
     }
 }
 
-private const val LABEL_WEIGHT = 0.40f
-private const val VALUE_WEIGHT = 0.60f
+@Composable
+private fun PropertiesBody(model: TableModel) {
+    val scheme = MaterialTheme.colorScheme
+    val header = model.header
+    if (header.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text(
+                header.firstOrNull().orEmpty().ifBlank { "Field" },
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(LABEL_WEIGHT),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                header.getOrNull(1).orEmpty().ifBlank { "Description" },
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(VALUE_WEIGHT),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+    }
+    model.rows.forEachIndexed { index, row ->
+        val label = row.firstOrNull().orEmpty()
+        val value = row.getOrNull(1).orEmpty()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.22f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            InlineMarkdownText(
+                markdown = label.ifBlank { "—" },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (label.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(LABEL_WEIGHT),
+            )
+            Spacer(Modifier.width(10.dp))
+            InlineMarkdownText(
+                markdown = value.ifBlank { "—" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+                modifier = Modifier.weight(VALUE_WEIGHT),
+            )
+        }
+        if (index != model.rows.lastIndex) {
+            HorizontalDivider(
+                color = scheme.outlineVariant.copy(alpha = 0.35f),
+                modifier = Modifier.padding(horizontal = 14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListBody(model: TableModel) {
+    val scheme = MaterialTheme.colorScheme
+    model.rows.forEachIndexed { index, row ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.22f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                "•",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.primary,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            InlineMarkdownText(
+                markdown = row.firstOrNull().orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StackedBody(model: TableModel) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        model.rows.forEachIndexed { index, row ->
+            val title = row.firstOrNull().orEmpty().ifBlank { "Row ${index + 1}" }
+            val descriptionIndex = descriptionColumn(model)
+            val typeIndex = typeColumn(model)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = scheme.surfaceVariant.copy(alpha = 0.28f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InlineMarkdownText(
+                            markdown = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        typeIndex?.let { column ->
+                            val value = row.getOrNull(column).orEmpty()
+                            if (value.isNotBlank() && value.lowercase() !in setOf("string", "—", "-")) {
+                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = scheme.primary.copy(alpha = 0.10f),
+                                    contentColor = scheme.primary,
+                                ) {
+                                    Text(
+                                        value,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    row.forEachIndexed { column, value ->
+                        if (column == 0 || column == typeIndex || value.isBlank()) return@forEachIndexed
+                        if (column == descriptionIndex) {
+                            Spacer(Modifier.height(4.dp))
+                            InlineMarkdownText(
+                                markdown = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurface,
+                            )
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                model.headerCell(column).ifBlank { "Value" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            InlineMarkdownText(
+                                markdown = value,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridBody(model: TableModel, available: Dp) {
+    val scheme = MaterialTheme.colorScheme
+    val weights = remember(model) { columnWeights(model) }
+    val total = maxOf(available - 28.dp, 520.dp)
+    val scroll = rememberScrollState()
+    Column(Modifier.horizontalScroll(scroll)) {
+        Row(Modifier.width(total).background(scheme.surfaceVariant.copy(alpha = 0.35f))) {
+            for (column in 0 until model.columnCount) {
+                val align = model.alignments.getOrNull(column)?.toTextAlign() ?: TextAlign.Start
+                Text(
+                    model.headerCell(column).ifBlank { if (column == 0) "Field" else "Value" },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = align,
+                    modifier = Modifier
+                        .width(total * weights[column])
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+        model.rows.forEachIndexed { index, row ->
+            Row(
+                Modifier
+                    .width(total)
+                    .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.20f) else Color.Transparent)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                for (column in 0 until model.columnCount) {
+                    val value = row.getOrNull(column).orEmpty()
+                    val align = model.alignments.getOrNull(column)?.toTextAlign() ?: TextAlign.Start
+                    InlineMarkdownText(
+                        markdown = value.ifBlank { "—" },
+                        style = if (column == 0) MaterialTheme.typography.titleSmall
+                        else MaterialTheme.typography.bodySmall,
+                        color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+                        modifier = Modifier
+                            .width(total * weights[column])
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            if (index != model.rows.lastIndex) {
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.32f))
+            }
+        }
+    }
+}
+
+private fun ColumnAlignment.toTextAlign(): TextAlign = when (this) {
+    ColumnAlignment.START -> TextAlign.Start
+    ColumnAlignment.CENTER -> TextAlign.Center
+    ColumnAlignment.END -> TextAlign.End
+}
+
+/**
+ * Column widths are proportional to how much content each column actually holds, clamped so a
+ * one-word field name does not become a sliver and a long description does not push everything
+ * else off-screen.
+ */
+private fun columnWeights(model: TableModel): List<Float> {
+    val columns = model.columnCount
+    if (columns == 0) return emptyList()
+    val raw = (0 until columns).map { column ->
+        val header = model.headerCell(column).length
+        val longest = model.rows.maxOfOrNull { it.getOrNull(column)?.length ?: 0 } ?: 0
+        val average = if (model.rows.isEmpty()) header else {
+            model.rows.sumOf { it.getOrNull(column)?.length ?: 0 } / model.rows.size
+        }
+        max(header, (longest + average) / 2).coerceAtLeast(3)
+    }
+    val maxRaw = raw.max().coerceAtLeast(1)
+    val unclamped = raw.map { (it.toFloat() / maxRaw).coerceIn(0.14f, 0.62f) }
+    val sum = unclamped.sum()
+    return unclamped.map { it / sum }
+}
+
+private fun copyTable(context: Context, model: TableModel) {
+    val rows = buildList {
+        if (model.header.isNotEmpty()) add(model.header)
+        addAll(model.rows)
+    }
+    val text = rows.joinToString("\n") { row ->
+        (0 until model.columnCount).joinToString("\t") { column ->
+            row.getOrNull(column).orEmpty().replace("\n", " ")
+        }
+    }
+    runCatching {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Table", text))
+        Toast.makeText(context, "Table copied", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private const val LABEL_WEIGHT = 0.42f
+private const val VALUE_WEIGHT = 0.58f
+
+private fun descriptionColumn(model: TableModel): Int? =
+    model.header.indexOfFirst { header ->
+        val h = header.lowercase()
+        h.contains("description") || h.contains("details") || h.contains("meaning")
+    }.takeIf { it >= 0 }
+
+private fun typeColumn(model: TableModel): Int? =
+    model.header.indexOfFirst { header ->
+        val h = header.lowercase()
+        h == "type" || h.contains("data type") || h.contains("required")
+    }.takeIf { it >= 0 }

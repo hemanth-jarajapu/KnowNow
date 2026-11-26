@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 
 class TopicViewModel(private val publicationId: Long) : ViewModel() {
@@ -21,9 +20,10 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
     private val db = ServiceLocator.database
     private val query = MutableStateFlow("")
 
-    val publication: StateFlow<PublicationEntity?> = flow {
-        emit(db.publicationDao().getById(publicationId))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    // Observed, not read once: a refresh can add pages while this topic is on screen.
+    val publication: StateFlow<PublicationEntity?> =
+        db.publicationDao().observeById(publicationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val documents: StateFlow<List<DocumentEntity>> =
         combine(db.documentDao().observeForPublication(publicationId), query) { docs, q ->
@@ -32,7 +32,8 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
             } else {
                 docs.filter { doc ->
                     doc.title.contains(q, ignoreCase = true) ||
-                        doc.relativePath.contains(q, ignoreCase = true)
+                        doc.relativePath.contains(q, ignoreCase = true) ||
+                        doc.description?.contains(q, ignoreCase = true) == true
                 }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

@@ -7,6 +7,16 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class HighlightRow(
+    val id: Long,
+    val documentId: Long,
+    val text: String,
+    val note: String?,
+    val createdAt: Long,
+    val documentTitle: String?,
+    val topicTitle: String?,
+)
+
 @Dao
 interface HighlightDao {
     @Query("SELECT * FROM highlights WHERE documentId = :documentId ORDER BY createdAt DESC")
@@ -15,9 +25,24 @@ interface HighlightDao {
     @Query("SELECT * FROM highlights ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<HighlightEntity>>
 
+    @Query(
+        """
+        SELECT h.id AS id, h.documentId AS documentId, h.text AS text, h.note AS note,
+               h.createdAt AS createdAt, d.title AS documentTitle, p.title AS topicTitle
+        FROM highlights h
+        LEFT JOIN documents d ON d.id = h.documentId
+        LEFT JOIN publications p ON p.id = d.publicationId
+        ORDER BY h.createdAt DESC
+        """
+    )
+    fun observeAllWithDocument(): Flow<List<HighlightRow>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: HighlightEntity): Long
 
     @Delete
     suspend fun delete(item: HighlightEntity)
+
+    @Query("DELETE FROM highlights WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

@@ -19,8 +19,6 @@ object DocNormalizer {
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
     )
     private val cell = Regex("""<td[^>]*>(.*?)</td>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-    // The DITA pipeline leaves `[Omitted image "..."]`, `[Omitted video]` and similar
-    // placeholders behind. They are not links, so markdown renders them as literal text.
     private val omittedPlaceholder = Regex("""\\?\[Omitted [^\]]*\\?]""", RegexOption.IGNORE_CASE)
     private val mediaPrefix = Regex("""(?m)^\s*(?:Description|Alt text)\s*:\s*""", RegexOption.IGNORE_CASE)
     private val altTextLabel = Regex("""\[([^\]]*?)\s*Alt text:[^\]]*]\((.*?)\)""")
@@ -31,15 +29,14 @@ object DocNormalizer {
     // `\(CI\)` is an escape in the source; CommonMark understands it, but stripping it keeps
     // selection, search and TTS text clean.
     private val escapedParens = Regex("""\\([()])""")
-    private val htmlTag = Regex("""<[^>]+>""")
-    private val heading1 = Regex("""^\s*#\s+(.+)$""")
+    private val htmlComment = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
     private val extraBlankLines = Regex("""\n{3,}""")
-    private val markdownLink = Regex("""(!?)\[([^\]\n]*)]\(([^)\n]+)\)""")
 
     // Any URL that carries the upstream layout: .../markdown/<slug>/<path>.md
     private val upstreamDoc = Regex("""/markdown/([^/?#]+)/([^?#)\s]+)""")
     private val absoluteUrl = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""")
     private val webDocHost = Regex("""^https?://(?:www\.)?servicenow\.com/docs/""", RegexOption.IGNORE_CASE)
+    private val unsafeScheme = Regex("""^(?:javascript|data|vbscript):""", RegexOption.IGNORE_CASE)
 
     /** Returns the document body with pipeline artefacts removed and internal links rewritten. */
     fun normalize(
@@ -48,8 +45,21 @@ object DocNormalizer {
         slug: String? = null,
         currentPath: String? = null,
     ): String {
-        var text = markdown.replace("\r\n", "\n")
+        var text = markdown
+            .removePrefix("\uFEFF")
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace('\u00A0', ' ')
+            .replace("\u200B", "")
+            .replace("\u200C", "")
+            .replace("\u200D", "")
 
+        text = htmlComment.replace(text, "")
+        // Anchors inside an HTML table must become markdown links before the table is lifted
+        // out of the stream, otherwise the table renderer sees an opaque <a> tag and the link
+        // can never be resolved against the local database.
+        text = rewriteHtmlAnchors(text)
+        text = htmlToMarkdown(text)
         text = dropDuplicateTitle(text, title)
         text = navCardTable.replace(text) { match -> navCards(match.groupValues[1]) }
         text = omittedPlaceholder.replace(text, "")
@@ -62,25 +72,117 @@ object DocNormalizer {
         if (slug != null) text = rewriteLinks(text, slug, currentPath)
         text = gluedBold.replace(text, "$1 ")
         text = escapedParens.replace(text, "$1")
+        text = decodeEntities(text)
 
         return extraBlankLines.replace(text, "\n\n").trim()
     }
 
     /**
-     * Points in-body links at `knn://doc/<slug>/<page>` so the reader can open the local copy.
-     * Fenced code blocks are left untouched, and unresolvable web links stay external.
+     * Converts the small amount of HTML that DITA leaves in otherwise-markdown pages. Tables are
+     * deliberately left alone: the table renderer needs their row/column structure, and it does
+     * its own inline conversion.
      */
-    private fun rewriteLinks(text: String, slug: String, currentPath: String?): String {
+    private fun rewriteHtmlAnchors(text: String): String {
         val out = StringBuilder(text.length)
-        var inFence = false
+        var fence: String? = null
         for (line in text.lineSequence()) {
-            val fence = line.trimStart().startsWith("```")
-            if (fence) {
-                inFence = !inFence
+            val trimmed = line.trimStart()
+            val marker = when {
+                trimmed.startsWith("```") -> "```"
+                trimmed.startsWith("~~~") -> "~~~"
+                else -> null
+            }
+            if (marker != null) {
+                if (fence == null) fence = marker else if (marker == fence) fence = null
                 out.appendLine(line)
                 continue
             }
-            if (inFence) {
+            if (fence != null || !line.contains("<a", ignoreCase = true)) {
+                out.appendLine(line)
+                continue
+            }
+            val converted = line.replace(
+                Regex("<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            ) { match ->
+                val href = decodeEntities(match.groupValues[1])
+                val label = plainInline(decodeEntities(match.groupValues[2]))
+                if (href.isBlank()) label else "[$label]($href)"
+            }
+            out.appendLine(converted)
+        }
+        return out.toString().removeSuffix("\n")
+    }
+
+    private fun htmlToMarkdown(text: String): String {
+        val out = StringBuilder(text.length)
+        var fence: String? = null
+        for (line in text.lineSequence()) {
+            val trimmed = line.trimStart()
+            val marker = when {
+                trimmed.startsWith("```") -> "```"
+                trimmed.startsWith("~~~") -> "~~~"
+                else -> null
+            }
+            if (marker != null) {
+                if (fence == null) fence = marker else if (marker == fence) fence = null
+                out.appendLine(line)
+                continue
+            }
+            if (fence != null || line.contains("<table", ignoreCase = true)) {
+                out.appendLine(line)
+                continue
+            }
+            var converted = line
+            converted = converted.replace(
+                Regex("<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            ) { match ->
+                val href = decodeEntities(match.groupValues[1])
+                val label = plainInline(decodeEntities(match.groupValues[2]))
+                if (href.isBlank()) label else "[$label]($href)"
+            }
+            converted = converted.replace(
+                Regex("<img\\b[^>]*alt=[\"']([^\"']*)[\"'][^>]*>", RegexOption.IGNORE_CASE)
+            ) { match ->
+                val alt = decodeEntities(match.groupValues[1]).trim()
+                if (alt.isBlank()) "" else "[Image: $alt]"
+            }
+            converted = converted.replace(Regex("<(strong|b)\\b[^>]*>(.*?)</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "**$2**")
+            converted = converted.replace(Regex("<(em|i)\\b[^>]*>(.*?)</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "*$2*")
+            converted = converted.replace(Regex("<code\\b[^>]*>(.*?)</code>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "`$1`")
+            converted = converted.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "  \n")
+            converted = converted.replace(Regex("</?p\\b[^>]*>", RegexOption.IGNORE_CASE), "\n\n")
+            converted = converted.replace(Regex("</?li\\b[^>]*>", RegexOption.IGNORE_CASE), "\n- ")
+            converted = converted.replace(Regex("<h([1-6])\\b[^>]*>(.*?)</h\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))) { match ->
+                "\n${"#".repeat(match.groupValues[1].toIntOrNull() ?: 2)} ${plainInline(match.groupValues[2])}\n"
+            }
+            converted = converted.replace(Regex("</?(?:div|span|section|details|summary|sup|sub|u|s|small|big)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
+            out.appendLine(converted)
+        }
+        return out.toString().removeSuffix("\n")
+    }
+
+    /**
+     * Points in-body links at `knn://doc/<slug>/<page>` so the reader can open the local copy.
+     * Fenced code blocks, indented code and inline code spans are left untouched, and an
+     * unresolvable web link stays external. Parentheses inside a URL are balanced, so a link
+     * such as `[x](https://example.com/a_(b).md)` is not truncated at the first `)`.
+     */
+    private fun rewriteLinks(text: String, slug: String, currentPath: String?): String {
+        val out = StringBuilder(text.length)
+        var fence: String? = null
+        for (line in text.lineSequence()) {
+            val trimmed = line.trimStart()
+            val marker = when {
+                trimmed.startsWith("```") -> "```"
+                trimmed.startsWith("~~~") -> "~~~"
+                else -> null
+            }
+            if (marker != null) {
+                if (fence == null) fence = marker else if (marker == fence) fence = null
+                out.appendLine(line)
+                continue
+            }
+            if (fence != null || line.startsWith("    ")) {
                 out.appendLine(line)
                 continue
             }
@@ -89,17 +191,117 @@ object DocNormalizer {
         return out.toString().removeSuffix("\n")
     }
 
-    private fun rewriteLine(line: String, slug: String, currentPath: String?): String =
-        markdownLink.replace(line) { match ->
-            val isImage = match.groupValues[1] == "!"
-            val label = match.groupValues[2]
-            val rawTarget = match.groupValues[3].trim()
-            if (isImage) return@replace match.value
-
-            val target = rawTarget.removePrefix("<").removeSuffix(">")
-            val internal = internalTarget(target, slug, currentPath)
-            if (internal == null) match.value else "[$label]($INTERNAL_SCHEME$internal)"
+    private fun rewriteLine(line: String, slug: String, currentPath: String?): String {
+        val out = StringBuilder(line.length)
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '\\' && i + 1 < line.length -> {
+                    out.append(c).append(line[i + 1])
+                    i += 2
+                }
+                c == '`' -> {
+                    val run = runLength(line, i, '`')
+                    val close = line.indexOf("`".repeat(run), i + run)
+                    if (close > i) {
+                        out.append(line, i, close + run)
+                        i = close + run
+                    } else {
+                        out.append(c)
+                        i++
+                    }
+                }
+                c == '[' || (c == '!' && i + 1 < line.length && line[i + 1] == '[') -> {
+                    val start = if (c == '!') i + 1 else i
+                    val parsed = parseMarkdownLink(line, start)
+                    if (parsed != null) {
+                        out.append(line, i, start)
+                        val isImage = c == '!'
+                        if (isImage) {
+                            out.append(line, start, parsed.end)
+                        } else {
+                            val internal = internalTarget(parsed.destination, slug, currentPath)
+                            if (internal == null) {
+                                out.append(line, start, parsed.end)
+                            } else {
+                                out.append('[').append(parsed.label).append("](")
+                                    .append(INTERNAL_SCHEME).append(internal).append(')')
+                            }
+                        }
+                        i = parsed.end
+                    } else {
+                        out.append(c)
+                        i++
+                    }
+                }
+                else -> {
+                    out.append(c)
+                    i++
+                }
+            }
         }
+        return out.toString()
+    }
+
+    private data class ParsedMarkdownLink(
+        val label: String,
+        val destination: String,
+        val end: Int,
+    )
+
+    private fun parseMarkdownLink(text: String, start: Int): ParsedMarkdownLink? {
+        if (text.getOrNull(start) != '[') return null
+        var depth = 0
+        var i = start
+        while (i < text.length) {
+            when (text[i]) {
+                '\\' -> i += 2
+                '[' -> { depth++; i++ }
+                ']' -> {
+                    depth--
+                    if (depth == 0) break
+                    i++
+                }
+                else -> i++
+            }
+        }
+        if (i >= text.length || depth != 0) return null
+        val label = text.substring(start + 1, i)
+        var j = i + 1
+        if (text.getOrNull(j) != '(') return null
+        j++
+        val destinationStart = j
+        var parens = 1
+        var inAngle = false
+        var quote: Char? = null
+        while (j < text.length) {
+            val ch = text[j]
+            when {
+                quote != null -> if (ch == quote) quote = null
+                ch == '\\' -> j++
+                ch == '<' -> inAngle = true
+                ch == '>' -> inAngle = false
+                !inAngle && (ch == '"' || ch == '\'') -> quote = ch
+                !inAngle && ch == '(' -> parens++
+                !inAngle && ch == ')' -> {
+                    parens--
+                    if (parens == 0) break
+                }
+            }
+            j++
+        }
+        if (j >= text.length || parens != 0) return null
+        val raw = text.substring(destinationStart, j).trim()
+        val destination = raw
+            .substringBefore(" \"")
+            .substringBefore(" '")
+            .removePrefix("<")
+            .removeSuffix(">")
+            .trim()
+        if (destination.isEmpty()) return null
+        return ParsedMarkdownLink(label, destination, j + 1)
+    }
 
     /**
      * Maps a link target to `<slug>/<relativePath>`, or null when it should stay external.
@@ -107,7 +309,9 @@ object DocNormalizer {
      * `servicenow.com/docs/r/<topic>/<page>.html` site URLs, and relative `.md` references.
      */
     private fun internalTarget(target: String, slug: String, currentPath: String?): String? {
-        if (target.startsWith("#") || target.startsWith("mailto:")) return null
+        if (target.startsWith("#") || target.startsWith("mailto:") || unsafeScheme.containsMatchIn(target)) {
+            return null
+        }
 
         if (absoluteUrl.containsMatchIn(target)) {
             val reference = parseReference(target) ?: return null
@@ -155,14 +359,27 @@ object DocNormalizer {
             .substringBefore('?')
         val segments = path.split('/').filter { it.isNotBlank() }
         // `/docs/r/<topic>/<page>.html` — the leading marker is not part of the topic slug.
-        val cleaned = segments.dropWhile { it == "r" }
+        var index = 0
+        while (index < segments.size && segments[index] == "r") {
+            index++
+        }
+        val cleaned = segments.drop(index)
         if (cleaned.size < 2) return null
+        // Bundle URLs (`/docs/bundle/<bundle>/page/<page>.html`) do not name the markdown topic,
+        // so leave them as ordinary web links rather than guessing.
+        if (cleaned.first().equals("bundle", ignoreCase = true)) return null
         val targetSlug = cleaned.first()
         if (targetSlug.isBlank()) return null
         var page = cleaned.drop(1).joinToString("/")
         page = page.removeSuffix(".html").removeSuffix(".htm")
         if (page.isBlank()) return null
         return targetSlug to if (page.endsWith(".md")) page else "$page.md"
+    }
+
+    /** Published web address for a page, used when a document has no canonical URL. */
+    fun webUrl(slug: String, relativePath: String): String {
+        val page = relativePath.removeSuffix(".md").removeSuffix(".html").removeSuffix(".htm")
+        return "https://www.servicenow.com/docs/r/$slug/$page.html"
     }
 
     fun resolveRelative(currentPath: String?, target: String): String? {
@@ -185,7 +402,7 @@ object DocNormalizer {
 
     private fun navCards(inner: String): String {
         val links = cell.findAll(inner)
-            .map { tidy(htmlTag.replace(it.groupValues[1], " ")) }
+            .map { tidy(htmlToMarkdown(it.groupValues[1])) }
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
         return if (links.isBlank()) "" else "\n\n$links\n\n"
@@ -202,9 +419,59 @@ object DocNormalizer {
         val lines = text.lines()
         val firstContent = lines.indexOfFirst { it.isNotBlank() }
         if (firstContent < 0) return text
-        val match = heading1.find(lines[firstContent]) ?: return text
+        val match = Regex("""^\s*#\s+(.+?)\s*#*\s*$""").find(lines[firstContent]) ?: return text
         val heading = match.groupValues[1].trim()
         if (!heading.equals(desired, ignoreCase = true)) return text
         return lines.filterIndexed { index, _ -> index != firstContent }.joinToString("\n")
+    }
+
+    private fun plainInline(raw: String): String =
+        decodeEntities(raw.replace(Regex("<[^>]+>"), " "))
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+    private fun decodeEntities(text: String): String = buildString(text.length) {
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '&') {
+                val semi = text.indexOf(';', i + 1)
+                if (semi in (i + 1)..(i + 12)) {
+                    val entity = text.substring(i + 1, semi)
+                    val value = when {
+                        entity == "amp" -> "&"
+                        entity == "lt" -> "<"
+                        entity == "gt" -> ">"
+                        entity == "quot" -> "\""
+                        entity == "apos" -> "'"
+                        entity == "nbsp" -> " "
+                        entity == "ndash" -> "–"
+                        entity == "mdash" -> "—"
+                        entity == "hellip" -> "…"
+                        entity == "copy" -> "©"
+                        entity == "reg" -> "®"
+                        entity == "trade" -> "™"
+                        entity.startsWith("#x") || entity.startsWith("#X") ->
+                            entity.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
+                        entity.startsWith("#") ->
+                            entity.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+                        else -> null
+                    }
+                    if (value != null) {
+                        append(value)
+                        i = semi + 1
+                        continue
+                    }
+                }
+            }
+            append(c)
+            i++
+        }
+    }
+
+    private fun runLength(text: String, start: Int, c: Char): Int {
+        var i = start
+        while (i < text.length && text[i] == c) i++
+        return i - start
     }
 }

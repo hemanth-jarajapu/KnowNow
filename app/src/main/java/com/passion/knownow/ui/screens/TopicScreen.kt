@@ -15,17 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -35,6 +37,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.ui.components.AppBackground
 import com.passion.knownow.ui.components.EmptyState
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +62,10 @@ fun TopicScreen(
     val publication by vm.publication.collectAsState()
     val documents by vm.documents.collectAsState()
     val query by vm.searchQuery.collectAsState()
+    val scope = rememberCoroutineScope()
+    val tasks by com.passion.knownow.data.ServiceLocator.downloadRepository.tasks
+        .collectAsState(initial = emptyList())
+    val activeTask = tasks.firstOrNull { it.publicationId == publicationId }
 
     Box(Modifier.fillMaxSize()) {
     AppBackground(Modifier.fillMaxSize()) {}
@@ -78,6 +86,23 @@ fun TopicScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    publication?.takeIf { it.status == "READY" }?.let { pub ->
+                        IconButton(
+                            enabled = activeTask == null ||
+                                activeTask?.state !in com.passion.knownow.data.db.DownloadState.active,
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        com.passion.knownow.data.ServiceLocator.downloadRepository.refresh(pub)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh topic")
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                 ),
@@ -96,16 +121,39 @@ fun TopicScreen(
                     Text(
                         text = buildString {
                             publication?.releaseName?.let { append(it) }
-                            val count = publication?.docCount ?: 0
+                            val count = publication?.docCount?.takeIf { it > 0 } ?: documents.size
                             if (count > 0) {
                                 if (isNotEmpty()) append(" · ")
-                                append("$count documents")
+                                append("${com.passion.knownow.ui.components.formatCount(count)} pages")
                             }
-                            append(" · offline")
+                            if (publication != null) {
+                                if (isNotEmpty()) append(" · ")
+                                append(if (publication?.status == "READY") "offline" else "not downloaded")
+                                val bytes = publication?.totalBytes ?: 0L
+                                if (bytes > 0) append(" · ${com.passion.knownow.ui.components.formatBytes(bytes)}")
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    activeTask?.takeIf {
+                        it.state == com.passion.knownow.data.db.DownloadState.RUNNING ||
+                            it.state == com.passion.knownow.data.db.DownloadState.QUEUED
+                    }?.let { task ->
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = {
+                                if (task.total > 0) task.completed.toFloat() / task.total else 0f
+                            },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            if (task.total > 0) "Refreshing ${task.completed}/${task.total}" else "Preparing refresh…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = query,
@@ -133,7 +181,25 @@ fun TopicScreen(
                     )
                 }
             } else {
-                items(documents, key = { it.id }) { doc ->
+                val titlesByPath = documents.associateBy { it.relativePath }
+                itemsIndexed(documents, key = { _, doc -> doc.id }) { index, doc ->
+                    val previous = documents.getOrNull(index - 1)
+                    if (index == 0 || previous?.parentPath != doc.parentPath) {
+                        val parent = doc.parentPath
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { path ->
+                                titlesByPath[path]?.title
+                                    ?: path.substringBeforeLast('.').replace('-', ' ')
+                            }
+                        if (parent != null) {
+                            Text(
+                                parent,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+                            )
+                        }
+                    }
                     DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
                 }
             }
@@ -180,6 +246,16 @@ private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                doc.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 val meta = listOfNotNull(
                     doc.readingTimeMinutes?.let { "$it min read" },
                     doc.topicType?.takeIf { it.isNotBlank() },

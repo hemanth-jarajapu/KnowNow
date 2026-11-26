@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.passion.knownow.data.ServiceLocator
+import com.passion.knownow.data.repository.SearchIndexer
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +33,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _readerTheme = MutableStateFlow(ReaderThemeMode.PAPER)
     val readerTheme: StateFlow<ReaderThemeMode> = _readerTheme.asStateFlow()
 
-    private val _dynamicColor = MutableStateFlow(false)
+    private val _dynamicColor = MutableStateFlow(true)
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
     val gitHubToken: StateFlow<String> = dataStore.data
@@ -62,7 +63,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     prefs[sepiaKey] == "true" -> ReaderThemeMode.SEPIA
                     else -> ReaderThemeMode.PAPER
                 }
-                _dynamicColor.value = prefs[dynamicColorKey] == "true"
+                _dynamicColor.value = prefs[dynamicColorKey]?.toBooleanStrictOrNull() ?: true
                 val token = prefs[tokenKey]
                 if (!token.isNullOrBlank() && token != ServiceLocator.githubToken) {
                     ServiceLocator.githubToken = token
@@ -134,6 +135,16 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAllowMeteredDownloads(enabled: Boolean) {
         viewModelScope.launch {
             dataStore.edit { prefs -> prefs[meteredKey] = enabled.toString() }
+        }
+    }
+
+    fun rebuildSearchIndex() {
+        viewModelScope.launch { runCatching { SearchIndexer.rebuild() } }
+    }
+
+    fun clearReadingHistory() {
+        viewModelScope.launch {
+            runCatching { ServiceLocator.database.readingProgressDao().clear() }
         }
     }
 }

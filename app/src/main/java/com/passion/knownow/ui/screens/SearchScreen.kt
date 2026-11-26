@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.ui.components.EmptyState
@@ -56,7 +58,7 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
     }
 
     Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +94,7 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                         item {
                             EmptyState(
                                 title = "Search your docs",
-                                body = "Every downloaded page is indexed by title and description. Type a word like 'workflow' or 'ACL'.",
+                                body = "Search reads the full text of every downloaded page. Try a term like 'workflow', 'ACL' or a field name.",
                             )
                         }
                     } else {
@@ -184,13 +186,11 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-                                hit.description?.takeIf { it.isNotBlank() }?.let { description ->
-                                    Text(
-                                        description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                                val preview = hit.snippet?.takeIf { it.isNotBlank() }
+                                    ?: hit.description?.takeIf { it.isNotBlank() }
+                                preview?.let { text ->
+                                    SnippetText(
+                                        text = text,
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
                                 }
@@ -202,4 +202,38 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Renders the `[' … ']` markers produced by SQLite's `snippet()` as a highlighted run, so a hit
+ * deep inside a page shows the words around it rather than just the page title.
+ */
+@Composable
+private fun SnippetText(text: String, modifier: Modifier = Modifier) {
+    val highlight = MaterialTheme.colorScheme.primary
+    val annotated = remember(text) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            var highlighted = false
+            text.forEach { ch ->
+                when (ch) {
+                    '[' -> highlighted = true
+                    ']' -> highlighted = false
+                    else -> withStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontWeight = if (highlighted) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                            color = if (highlighted) highlight else androidx.compose.ui.graphics.Color.Unspecified,
+                        )
+                    ) { append(ch) }
+                }
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }

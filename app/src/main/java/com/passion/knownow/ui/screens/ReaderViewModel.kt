@@ -6,9 +6,12 @@ import com.passion.knownow.core.parsing.DocNormalizer
 import com.passion.knownow.core.parsing.DocSection
 import com.passion.knownow.core.parsing.FrontmatterParser
 import com.passion.knownow.core.parsing.MarkdownToc
+import com.passion.knownow.core.rendering.MarkdownTextExtractor
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,12 +32,16 @@ data class ReaderUiState(
 class ReaderViewModel : ViewModel() {
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+    private var loadJob: Job? = null
 
     fun load(id: Long) {
+        // Tapping a cross-link while a long page is still parsing must not let the old page
+        // win the race and replace the new document on screen.
+        loadJob?.cancel()
         _state.value = ReaderUiState(loading = true)
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { buildState(id) }
-            _state.value = loaded
+            if (isActive) _state.value = loaded
         }
     }
 
@@ -72,10 +79,11 @@ class ReaderViewModel : ViewModel() {
         }.getOrDefault("")
 
         val sections = runCatching { MarkdownToc.sections(body) }.getOrDefault(emptyList())
+        val spoken = runCatching { MarkdownTextExtractor.extract(body) }.getOrDefault("")
         return ReaderUiState(
             document = doc,
             sections = sections,
-            plainText = body,
+            plainText = spoken,
             slug = slug,
             publicationTitle = publication?.title,
             loading = false,

@@ -1,6 +1,8 @@
 package com.passion.knownow.ui.screens
 
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,20 +35,22 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,12 +93,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.markdownPadding
 import com.passion.knownow.core.parsing.DocNormalizer
 import com.passion.knownow.core.rendering.HtmlTableParser
+import com.passion.knownow.core.rendering.MarkdownTextExtractor
 import com.passion.knownow.core.rendering.Segment
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.BookmarkEntity
@@ -104,15 +110,14 @@ import com.passion.knownow.data.db.ReadingProgressEntity
 import com.passion.knownow.data.repository.DocLinkResolver
 import com.passion.knownow.data.repository.DocLinkTarget
 import com.passion.knownow.ui.components.AdaptiveTable
+import com.passion.knownow.ui.components.ReaderCodeBlock
 import com.passion.knownow.ui.theme.JetBrainsMono
 import com.passion.knownow.ui.theme.ReaderTheme
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.readerPalette
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.URLDecoder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,6 +125,7 @@ fun ReaderScreen(
     documentId: Long,
     onBackClick: () -> Unit,
     onOpenDocument: (Long) -> Unit = {},
+    onOpenTopic: (Long) -> Unit = {},
 ) {
     val vm: ReaderViewModel = viewModel()
     val settings: SettingsViewModel = viewModel()
@@ -143,15 +149,33 @@ fun ReaderScreen(
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var speaking by remember { mutableStateOf(false) }
+    val remainingUtterances = remember { java.util.concurrent.atomic.AtomicInteger(0) }
     DisposableEffect(context) {
         val engine = runCatching {
             TextToSpeech(context) { status ->
                 if (status != TextToSpeech.SUCCESS) speaking = false
             }
         }.getOrNull()
+        runCatching {
+            engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    if (remainingUtterances.decrementAndGet() <= 0) {
+                        scope.launch { speaking = false }
+                    }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    remainingUtterances.set(0)
+                    scope.launch { speaking = false }
+                }
+            })
+        }
         tts = engine
         onDispose {
             runCatching {
+                remainingUtterances.set(0)
                 engine?.stop()
                 engine?.shutdown()
             }
@@ -198,10 +222,13 @@ fun ReaderScreen(
     LaunchedEffect(documentId, trackProgress, sections.size) {
         if (!trackProgress || sections.isEmpty()) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex }
-            .collect { first ->
+            .collectLatest { first ->
                 progressIndex = first
+                // Only the position the reader settled on is persisted; a fast fling cancels
+                // the previous write instead of queueing one Room transaction per item.
                 delay(700)
-                val progress = (first.toFloat() / sections.size).coerceIn(0f, 1f)
+                val sectionIndex = (first - 1).coerceAtLeast(0)
+                val progress = (sectionIndex.toFloat() / sections.size).coerceIn(0f, 1f)
                 runCatching {
                     db.readingProgressDao().upsert(ReadingProgressEntity(documentId, progress))
                 }
@@ -233,6 +260,15 @@ fun ReaderScreen(
                         is DocLinkTarget.Local -> onOpenDocument(target.documentId)
                         is DocLinkTarget.NeedsTopic -> topicOffer = target
                         is DocLinkTarget.Unavailable -> unavailable = target
+                        is DocLinkTarget.Anchor -> {
+                            val wanted = target.fragment.toAnchorSlug()
+                            val index = sections.indexOfFirst { section ->
+                                section.title?.toAnchorSlug() == wanted
+                            }
+                            if (index >= 0) {
+                                runCatching { listState.animateScrollToItem(index + 1) }
+                            }
+                        }
                         is DocLinkTarget.External -> openExternally(context, target.url)
                     }
                 }
@@ -288,6 +324,12 @@ fun ReaderScreen(
             listItemBottom = 3.dp,
             listIndent = 12.dp,
         )
+        val mdComponents = remember {
+            markdownComponents(
+                codeBlock = { model -> ReaderCodeBlock(model) },
+                codeFence = { model -> ReaderCodeBlock(model) },
+            )
+        }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalUriHandler provides uriHandler) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -296,7 +338,7 @@ fun ReaderScreen(
                 topicOffer?.let { offer ->
                     AlertDialog(
                         onDismissRequest = { topicOffer = null },
-                        title = { Text("Ã¢â‚¬Å“${offer.publication.title}Ã¢â‚¬Â isn't downloaded") },
+                        title = { Text("“${offer.publication.title}” isn't downloaded") },
                         text = {
                             Text(
                                 "This page is part of that topic. Download it once and this link, " +
@@ -334,7 +376,7 @@ fun ReaderScreen(
                         text = {
                             Text(
                                 "This page isn't part of the downloaded copy of " +
-                                    "Ã¢â‚¬Å“${missing.topicTitle}Ã¢â‚¬Â. Refreshing the topic may add it."
+                                    "“${missing.topicTitle}”. Refreshing the topic may add it."
                             )
                         },
                         confirmButton = {
@@ -371,7 +413,14 @@ fun ReaderScreen(
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                             Spacer(Modifier.height(12.dp))
-                            TextButton(onClick = onBackClick) { Text("Go back") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = onBackClick) { Text("Go back") }
+                                doc?.let { missingDoc ->
+                                    TextButton(onClick = { onOpenTopic(missingDoc.publicationId) }) {
+                                        Text("Open topic")
+                                    }
+                                }
+                            }
                         }
                     }
                     else -> LazyColumn(
@@ -405,7 +454,7 @@ fun ReaderScreen(
                                 val meta = buildString {
                                     doc?.readingTimeMinutes?.let { append("$it min read") }
                                     doc?.lastUpdated?.let {
-                                        if (isNotEmpty()) append(" Ã‚Â· ")
+                                        if (isNotEmpty()) append(" · ")
                                         append("updated $it")
                                     }
                                 }
@@ -441,6 +490,7 @@ fun ReaderScreen(
                                                         colors = mdColors,
                                                         typography = mdTypography,
                                                         padding = mdPadding,
+                                                        components = mdComponents,
                                                     )
                                                 }
                                                 is Segment.Table -> AdaptiveTable(seg.model)
@@ -460,13 +510,14 @@ fun ReaderScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     Surface(color = palette.background, contentColor = palette.text) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Column {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                             IconButton(onClick = onBackClick) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
@@ -492,20 +543,26 @@ fun ReaderScreen(
                                 )
                             }
                             IconButton(onClick = {
-                                val engine = tts
+                                val engine = tts ?: return@IconButton
                                 if (speaking) {
-                                    runCatching { engine?.stop() }
+                                    remainingUtterances.set(0)
+                                    runCatching { engine.stop() }
                                     speaking = false
-                                } else if (engine != null) {
-                                    // TTS has a hard input limit; a multi-megabyte page would
-                                    // otherwise be rejected (or take the speech service down).
-                                    val text = state.plainText.take(3_500)
-                                    if (text.isNotBlank()) {
+                                } else {
+                                    // A page can be longer than one utterance; queue readable
+                                    // chunks so the whole page plays and Stop cuts in promptly.
+                                    val chunks = runCatching {
+                                        MarkdownTextExtractor.chunks(state.plainText)
+                                    }.getOrDefault(emptyList())
+                                    if (chunks.isEmpty()) return@IconButton
+                                    remainingUtterances.set(chunks.size)
+                                    chunks.forEachIndexed { index, chunk ->
+                                        val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                                         runCatching {
-                                            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "knownow-doc")
+                                            engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
                                         }
-                                        speaking = true
                                     }
+                                    speaking = true
                                 }
                             }) {
                                 Icon(
@@ -514,6 +571,16 @@ fun ReaderScreen(
                                     contentDescription = if (speaking) "Stop reading" else "Read aloud",
                                 )
                             }
+                        }
+                            val chromeProgress = if (sections.isEmpty()) 0f else {
+                                ((progressIndex - 1).coerceAtLeast(0) + 1).toFloat() / sections.size
+                            }
+                            LinearProgressIndicator(
+                                progress = { chromeProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                                color = palette.accent,
+                                trackColor = palette.muted.copy(alpha = 0.18f),
+                            )
                         }
                     }
                 }
@@ -548,12 +615,35 @@ fun ReaderScreen(
                                 Icons.Filled.Highlight,
                                 if (highlights.isEmpty()) "Highlight" else "Marks (${highlights.size})",
                             ) { showHighlights = true }
-                            doc?.canonicalUrl?.let { url ->
+                            val onlineUrl = doc?.canonicalUrl
+                                ?: doc?.let { d ->
+                                    state.slug?.let { DocNormalizer.webUrl(it, d.relativePath) }
+                                }
+                            onlineUrl?.let { url ->
                                 ReaderAction(Icons.AutoMirrored.Filled.OpenInNew, "Online") {
                                     openExternally(context, url)
                                 }
                             }
                         }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = listState.firstVisibleItemIndex > 3 && !state.loading,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = navBarBottom + 92.dp),
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            scope.launch { runCatching { listState.animateScrollToItem(0) } }
+                        },
+                        containerColor = palette.surface,
+                        contentColor = palette.text,
+                    ) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = "Back to top")
                     }
                 }
             }
@@ -563,6 +653,17 @@ fun ReaderScreen(
     // ---------------------------------------------------------------- sheets
 
     if (showToc) {
+        var tocQuery by remember { mutableStateOf("") }
+        val tocItems = remember(sections, tocQuery) {
+            sections.mapIndexedNotNull { index, section ->
+                val title = section.title ?: return@mapIndexedNotNull null
+                if (tocQuery.isBlank() || title.contains(tocQuery, ignoreCase = true)) {
+                    Triple(index, section, title)
+                } else {
+                    null
+                }
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showToc = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -570,30 +671,55 @@ fun ReaderScreen(
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Contents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                    itemsIndexed(sections) { index, section ->
-                        val title = section.title ?: return@itemsIndexed
-                        Surface(
-                            onClick = {
-                                showToc = false
-                                scope.launch { runCatching { listState.animateScrollToItem(index + 1) } }
-                            },
-                            color = Color.Transparent,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                title,
-                                style = if (section.level <= 2) MaterialTheme.typography.bodyLarge
-                                else MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (section.level <= 2) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (section.level <= 2) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    start = ((section.level - 1).coerceAtLeast(0) * 12).dp,
-                                    top = 10.dp,
-                                    bottom = 10.dp,
-                                ),
-                            )
+                OutlinedTextField(
+                    value = tocQuery,
+                    onValueChange = { tocQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Find a section") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                )
+                Spacer(Modifier.height(8.dp))
+                if (tocItems.isEmpty()) {
+                    Text(
+                        "No section title matches “$tocQuery”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    val currentSection = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
+                    LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                        items(tocItems, key = { it.first }) { (index, section, title) ->
+                            Surface(
+                                onClick = {
+                                    showToc = false
+                                    scope.launch { runCatching { listState.animateScrollToItem(index + 1) } }
+                                },
+                                color = if (index == currentSection) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    title,
+                                    style = if (section.level <= 2) MaterialTheme.typography.bodyLarge
+                                    else MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (section.level <= 2) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (section.level <= 2) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = ((section.level - 1).coerceAtLeast(0) * 12).dp + 8.dp,
+                                        top = 10.dp,
+                                        bottom = 10.dp,
+                                        end = 8.dp,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -659,7 +785,7 @@ fun ReaderScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "Text size  Ã‚Â·  ${(fontScale * 100).toInt()}%",
+                    "Text size  ·  ${(fontScale * 100).toInt()}%",
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Slider(
@@ -812,7 +938,7 @@ private fun NoteSheet(
         )
         if (documentTitle.isNotBlank()) {
             Text(
-                listOf(documentTitle, publicationTitle).filter { it.isNotBlank() }.joinToString(" Ã‚Â· "),
+                listOf(documentTitle, publicationTitle).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -903,6 +1029,17 @@ private fun ReaderAction(
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
+
+/**
+ * GitHub-flavoured heading anchors: lowercase, drop punctuation, join words with hyphens.
+ * ServiceNow's generated pages use the same convention, so an in-page `#field-reference` link
+ * can be matched to its heading without a separate anchor table.
+ */
+private fun String.toAnchorSlug(): String = lowercase()
+    .trim()
+    .replace(Regex("""[^a-z0-9\s-]"""), "")
+    .replace(Regex("""\s+"""), "-")
+    .trim('-')
 
 private fun openExternally(context: android.content.Context, url: String) {
     runCatching {

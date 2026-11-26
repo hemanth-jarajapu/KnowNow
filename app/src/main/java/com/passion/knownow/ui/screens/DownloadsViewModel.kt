@@ -20,7 +20,8 @@ data class DownloadsUiState(
     val totalUnits: Int get() = active.sumOf { it.total }
     val fraction: Float
         get() = if (totalUnits > 0) (completedUnits.toFloat() / totalUnits).coerceIn(0f, 1f) else 0f
-    val isRunning: Boolean get() = active.any { it.state == DownloadState.RUNNING }
+    val isRunning: Boolean
+        get() = active.any { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
 }
 
 class DownloadsViewModel : ViewModel() {

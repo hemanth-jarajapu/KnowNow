@@ -13,6 +13,8 @@ import com.passion.knownow.data.repository.DocRepository
 import com.passion.knownow.data.repository.DownloadRepository
 import kotlinx.coroutines.flow.first
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -30,7 +32,11 @@ object ServiceLocator {
 
     val database: KnowNowDatabase by lazy {
         Room.databaseBuilder(appContext, KnowNowDatabase::class.java, "knownow.db")
-            .addMigrations(KnowNowDatabase.MIGRATION_6_7)
+            .addMigrations(
+                KnowNowDatabase.MIGRATION_5_6,
+                KnowNowDatabase.MIGRATION_6_7,
+                KnowNowDatabase.MIGRATION_7_8,
+            )
             .build()
     }
 
@@ -53,11 +59,12 @@ object ServiceLocator {
     private val retryInterceptor = Interceptor { chain ->
         var attempt = 0
         var response = chain.proceed(chain.request())
-        while (!response.isSuccessful && (response.code == 429 || response.code in 500..599) && attempt < 2) {
+        while (!response.isSuccessful && (response.code == 408 || response.code == 429 || response.code in 500..599) && attempt < 2) {
             val retryAfter = response.header("Retry-After")?.toLongOrNull()
-            val delayMs = retryAfter?.times(1000) ?: (400L shl attempt)
+            val delayMs = retryAfter?.times(1000) ?: (350L shl attempt)
             response.close()
-            Thread.sleep(delayMs.coerceAtMost(4_000L))
+            // Jitter keeps eight page workers from retrying in the same millisecond.
+            Thread.sleep((delayMs + kotlin.random.Random.nextLong(0L, 250L)).coerceAtMost(5_000L))
             attempt++
             response = chain.proceed(chain.request())
         }
@@ -70,6 +77,16 @@ object ServiceLocator {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS)
+            // The default OkHttp dispatcher caps a host at five calls; the downloader runs
+            // eight pages at once, so the extra connections are intentional.
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 24
+                    maxRequestsPerHost = 16
+                }
+            )
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .retryOnConnectionFailure(true)
             .addInterceptor(retryInterceptor)
             .addInterceptor(authInterceptor)
             .build()
@@ -96,7 +113,13 @@ object ServiceLocator {
     }
 
     val docRepository: DocRepository by lazy {
-        DocRepository(githubApi, rawApi, database, File(appContext.cacheDir, "topic_previews"))
+        DocRepository(
+            githubApi,
+            rawApi,
+            database,
+            File(appContext.cacheDir, "topic_previews"),
+            appContext.filesDir,
+        )
     }
 
     val downloadRepository: DownloadRepository by lazy {

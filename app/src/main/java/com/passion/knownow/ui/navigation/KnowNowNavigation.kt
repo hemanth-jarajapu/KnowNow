@@ -122,7 +122,6 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenNotes = { navController.navigate(Routes.NOTES) },
                     onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
                     onOpenHighlights = { navController.navigate(Routes.HIGHLIGHTS) },
-                    onOpenPrivacy = { navController.navigate(Routes.ABOUT) },
                 )
             }
             composable(Routes.DOWNLOADS) {
@@ -134,6 +133,7 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     documentId = id,
                     onBackClick = { navController.popBackStack() },
                     onOpenDocument = { docId -> navController.navigate(Routes.reader(docId)) },
+                    onOpenTopic = { topicId -> navController.navigate(Routes.topic(topicId)) },
                 )
             }
             composable(Routes.TOPIC) { entry ->
@@ -166,7 +166,10 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                 )
             }
             composable(Routes.HIGHLIGHTS) {
-                HighlightsScreen(onBackClick = { navController.popBackStack() })
+                HighlightsScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
+                )
             }
             composable(Routes.ABOUT) {
                 AboutScreen(onBackClick = { navController.popBackStack() })

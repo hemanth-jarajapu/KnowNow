@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.PublicationEntity
-import com.passion.knownow.ui.theme.Coral
 import com.passion.knownow.ui.theme.Mint
 import com.passion.knownow.ui.theme.Violet
 import java.util.Locale
@@ -138,6 +137,8 @@ fun ContinueReadingCard(
     modifier: Modifier = Modifier,
 ) {
     val animated by animateFloatAsState(progress.coerceIn(0f, 1f), label = "progress")
+    val scheme = MaterialTheme.colorScheme
+    val onHero = scheme.onPrimary
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -145,11 +146,13 @@ fun ContinueReadingCard(
     ) {
         Box(
             Modifier.background(
+                // A single primary gradient keeps the card legible in both light and dark
+                // themes; the previous violet-to-coral blend put white text on a pale coral
+                // in dark mode.
                 Brush.linearGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
-                        Coral,
+                        scheme.primary,
+                        scheme.primary.copy(alpha = 0.82f),
                     )
                 )
             )
@@ -158,21 +161,21 @@ fun ContinueReadingCard(
                 Text(
                     "CONTINUE READING",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = onHero.copy(alpha = 0.75f),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     title,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = onHero,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     topic,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = onHero.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -183,15 +186,15 @@ fun ContinueReadingCard(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(CircleShape),
-                    color = Color.White,
-                    trackColor = Color.White.copy(alpha = 0.25f),
+                    color = onHero,
+                    trackColor = onHero.copy(alpha = 0.25f),
                 )
                 Spacer(Modifier.height(14.dp))
                 Surface(
                     onClick = onResume,
                     shape = CircleShape,
-                    color = Color.White,
-                    contentColor = MaterialTheme.colorScheme.primary,
+                    color = onHero,
+                    contentColor = scheme.primary,
                 ) {
                     Row(
                         Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -271,8 +274,11 @@ fun TopicCard(
                     Text(
                         text = when {
                             task != null -> taskStatusLabel(task)
-                            ready -> "${publication.docCount} pages · offline"
-                            pageCount != null -> "$pageCount pages · preview"
+                            ready -> buildString {
+                                append("${formatCount(publication.docCount)} pages · offline")
+                                if (publication.totalBytes > 0) append(" · ${formatBytes(publication.totalBytes)}")
+                            }
+                            pageCount != null -> "${formatCount(pageCount)} pages · preview"
                             else -> "Not downloaded · tap to preview"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -376,6 +382,9 @@ fun EmptyState(
     }
 }
 
+fun formatCount(value: Int): String =
+    java.text.NumberFormat.getIntegerInstance(Locale.US).format(value)
+
 fun formatBytes(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB", bytes / 1_000_000_000.0)
     bytes >= 1_000_000 -> String.format(Locale.US, "%.0f MB", bytes / 1_000_000.0)
@@ -389,8 +398,14 @@ fun relativeTime(timestamp: Long): String {
     return when {
         minutes < 1 -> "just now"
         minutes < 60 -> "$minutes min ago"
-        minutes < 60 * 24 -> "${minutes / 60} hr ago"
-        minutes < 60 * 24 * 7 -> "${minutes / (60 * 24)} days ago"
+        minutes < 60 * 24 -> {
+            val hours = minutes / 60
+            if (hours == 1L) "1 hr ago" else "$hours hr ago"
+        }
+        minutes < 60 * 24 * 7 -> {
+            val days = minutes / (60 * 24)
+            if (days == 1L) "1 day ago" else "$days days ago"
+        }
         else -> java.text.SimpleDateFormat("d MMM", Locale.US).format(java.util.Date(timestamp))
     }
 }

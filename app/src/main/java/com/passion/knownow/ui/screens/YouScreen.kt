@@ -17,14 +17,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.relativeTime
 import com.passion.knownow.ui.theme.Mint
 
@@ -52,7 +51,6 @@ fun YouScreen(
     onOpenNotes: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenHighlights: () -> Unit,
-    onOpenPrivacy: () -> Unit,
 ) {
     val vm: LibraryViewModel = viewModel()
     val state by vm.state.collectAsState()
@@ -103,7 +101,12 @@ fun YouScreen(
                         Text(
                             buildString {
                                 append("${state.documentCount} pages")
-                                if (state.topicCount > 0) append(" · ${state.topicCount} topics")
+                                if (state.topicCount > 0) {
+                                    append(" · ${state.topicCount} ")
+                                    append(if (state.topicCount == 1) "topic" else "topics")
+                                }
+                                val bytes = state.topics.sumOf { it.totalBytes }
+                                if (bytes > 0) append(" · ${formatBytes(bytes)}")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -140,7 +143,7 @@ fun YouScreen(
             SettingsRow(
                 icon = Icons.Filled.StickyNote2,
                 title = "Notes",
-                subtitle = if (state.noteCount == 0) "Jot down what matters" else "${state.noteCount} pages with notes",
+                subtitle = if (state.noteCount == 0) "Jot down what matters" else "${state.noteCount} note${if (state.noteCount == 1) "" else "s"}",
                 onClick = onOpenNotes,
             )
         }
@@ -173,26 +176,10 @@ fun YouScreen(
         }
         item {
             SettingsRow(
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                title = "Library",
-                subtitle = "Resume and manage offline topics",
-                onClick = onOpenOffline,
-            )
-        }
-        item {
-            SettingsRow(
                 icon = Icons.Filled.Info,
                 title = "About & guide",
-                subtitle = "Version 0.3.0 · how KnowNow works",
+                subtitle = "Version ${com.passion.knownow.BuildConfig.VERSION_NAME} · how KnowNow works",
                 onClick = onOpenAbout,
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Filled.PrivacyTip,
-                title = "Privacy policy",
-                subtitle = "What stays on your device",
-                onClick = onOpenPrivacy,
             )
         }
         item {

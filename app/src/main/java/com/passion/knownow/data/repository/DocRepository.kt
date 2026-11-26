@@ -10,7 +10,6 @@ import com.passion.knownow.data.network.RawApi
 import com.passion.knownow.data.network.parseBranches
 import com.passion.knownow.data.network.parseDefaultBranch
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -19,6 +18,7 @@ class DocRepository(
     private val rawApi: RawApi,
     private val db: KnowNowDatabase,
     private val previewDir: File,
+    private val filesDir: File,
 ) {
     suspend fun syncReleases(owner: String, repo: String) {
         val defaultBranch = runCatching {
@@ -47,11 +47,17 @@ class DocRepository(
     }
 
     suspend fun deletePublication(pub: PublicationEntity) {
-        val docs = db.documentDao().observeForPublication(pub.id).firstOrNull() ?: emptyList()
+        val docs = db.documentDao().getAllForPublication(pub.id)
         docs.forEach { db.noteDao().markOrphaned(it.id) }
-        docs.mapNotNull { it.localPath }.forEach { path ->
-            runCatching { java.io.File(path).parentFile?.deleteRecursively() }
+        if (docs.isNotEmpty()) {
+            val ids = docs.map { it.id }
+            db.bookmarkDao().deleteByDocumentIds(ids)
+            db.readingProgressDao().deleteByIds(ids)
+            db.documentFtsDao().deleteByIds(ids)
         }
+        // The pages live under one topic directory; deleting it once avoids walking a
+        // 2,000-file tree from every document row.
+        runCatching { File(filesDir, "docs/${pub.releaseName}/${pub.slug}").deleteRecursively() }
         db.downloadTaskDao().getForPublication(pub.id)?.let { db.downloadTaskDao().delete(it.id) }
         db.documentDao().deleteForPublication(pub.id)
         db.publicationDao().delete(pub.id)
@@ -71,9 +77,13 @@ class DocRepository(
         })
         parsed.forEach { (slug, title) -> dao.updateTitle(release, slug, title) }
 
-        // Prune publications that no longer exist in the source index.
-        val existing = dao.getForRelease(release)
-        existing.filter { it.slug !in parsed.keys }.forEach { deletePublication(it) }
+        // Prune publications that no longer exist in the source index, but never treat an
+        // empty or unparsable index as "every topic was removed" — that would delete the
+        // user's offline library after a transient upstream format change.
+        if (parsed.isNotEmpty()) {
+            val existing = dao.getForRelease(release)
+            existing.filter { it.slug !in parsed.keys }.forEach { deletePublication(it) }
+        }
 
         return dao.getForRelease(release)
     }

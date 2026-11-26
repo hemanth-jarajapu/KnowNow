@@ -6,8 +6,10 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.passion.knownow.core.parsing.FrontmatterParser
 import com.passion.knownow.core.parsing.TocParser
+import com.passion.knownow.core.rendering.SearchTextExtractor
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
+import com.passion.knownow.data.db.DocumentFtsEntity
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskDao
 import com.passion.knownow.data.db.DownloadTaskEntity
@@ -24,9 +26,11 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
+import kotlin.random.Random
 
 class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
 
@@ -55,9 +59,11 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             } catch (e: Exception) {
                 val message = e.message ?: "Download failed"
                 taskDao.markFailed(taskId, message)
-                val attempts = (taskDao.getById(taskId)?.attempts ?: 1)
+                val attempts = taskDao.getById(taskId)?.attempts ?: 1
                 if (attempts < MAX_ATTEMPTS) {
-                    taskDao.setState(taskId, DownloadState.QUEUED)
+                    // Leave the row FAILED while WorkManager applies its own backoff. Setting
+                    // it to QUEUED here would let pump() enqueue a replacement immediately and
+                    // throw away that backoff.
                     Result.retry()
                 } else {
                     Result.failure(workDataOf(KEY_ERROR to message))
@@ -71,34 +77,55 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
     private suspend fun download(task: DownloadTaskEntity): Result {
         val indexPath = "$RAW_BASE/${OWNER}/${REPO}/${task.releaseName}/markdown/${task.slug}/index.md"
         val indexText = fetcher.get(indexPath, forceRefresh = task.forceRefresh)
-        // TOC links can carry anchors or query strings and can repeat; normalise before
-        // downloading so two entries never fight over one file (which used to skew counts).
-        val entries = TocParser.parse(indexText)
+
+        val toc = TocParser.parse(indexText)
             .map { it.copy(url = it.url.substringBefore('#').substringBefore('?')) }
             .filter { it.url.contains("/markdown/${task.slug}/") }
             .distinctBy { it.url }
-        if (entries.isEmpty()) {
-            throw IllegalStateException("Empty table of contents for ${task.slug}")
-        }
+        if (toc.isEmpty()) throw IllegalStateException("Empty table of contents for ${task.slug}")
 
-        val total = entries.size
-        taskDao.updateProgress(task.id, total, task.completed.coerceAtMost(total), task.bytes)
+        val parents = parentPaths(toc, task.slug)
+        val total = toc.size
+        // A resumed run counts pages again, so showing the previous run's completed count
+        // would make the bar jump backwards on the first progress write.
+        taskDao.updateProgress(task.id, total, 0, 0L)
 
         val baseDir = File(applicationContext.filesDir, "docs/${task.releaseName}/${task.slug}")
         val semaphore = Semaphore(PARALLELISM)
         val completed = AtomicInteger(0)
         val bytes = AtomicLong(0L)
         val skipped = AtomicInteger(0)
+        // One read of the existing rows instead of a query per page: a 2,000-page topic used
+        // to make 2,000 small Room round-trips while downloads were already competing for IO.
+        val existingDocs = runCatching {
+            db.documentDao().getAllForPublication(task.publicationId).associateBy { it.relativePath }
+        }.getOrDefault(emptyMap())
+        val bodies = ConcurrentHashMap<String, String>(total)
 
         val docs = coroutineScope {
-            entries.mapIndexed { index, entry ->
+            toc.mapIndexed { index, entry ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
                         coroutineContext.ensureActive()
-                        checkState(task.id, completed.get(), total)
+                        val doneBefore = completed.get()
+                        // A pause pressed from the tray should stop promptly, but checking the
+                        // database for every page turns a fast LAN download into a Room benchmark.
+                        if (doneBefore % STATE_CHECK_EVERY == 0) checkState(task.id, doneBefore, total)
 
                         val relative = entry.url.substringAfter("/markdown/${task.slug}/")
                         val target = File(baseDir, relative)
+                        // A TOC entry is remote input. Never let a `../` segment write outside
+                        // the topic directory.
+                        val canonicalTarget = runCatching { target.canonicalPath }.getOrNull()
+                        val canonicalBase = runCatching { baseDir.canonicalPath }.getOrNull()
+                        if (relative.isBlank() || relative.contains("..") || canonicalTarget == null ||
+                            canonicalBase == null ||
+                            !canonicalTarget.startsWith(canonicalBase + File.separator)
+                        ) {
+                            skipped.incrementAndGet()
+                            completed.incrementAndGet()
+                            return@withPermit null
+                        }
                         val exists = target.exists() && target.length() > 0L
                         val fetchedBytes = if (!exists || task.forceRefresh) {
                             fetchDocument(entry.url, target, task.forceRefresh)
@@ -125,8 +152,9 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                                 null
                             } else {
                                 val (fm, body) = FrontmatterParser.parse(content)
+                                bodies[relative] = SearchTextExtractor.extract(body)
                                 val hash = sha256(body)
-                                val existing = db.documentDao().getByPath(task.publicationId, relative)
+                                val existing = existingDocs[relative]
 
                                 DocumentEntity(
                                     id = existing?.id ?: 0L,
@@ -140,6 +168,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                                     readingTimeMinutes = fm["reading_time_minutes"]?.toIntOrNull(),
                                     topicType = fm["topic_type"],
                                     sortOrder = index,
+                                    parentPath = parents[relative],
                                     contentHash = hash,
                                 )
                             }
@@ -148,32 +177,74 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                         val done = completed.incrementAndGet()
                         // Progress writes are throttled: with eight pages in flight these
                         // used to hammer Room and re-emit the download tray on every page.
-                        if (done == total || done % 4 == 0) {
+                        if (done == total || done % PROGRESS_EVERY == 0) {
                             taskDao.updateProgress(task.id, total, done, bytes.get())
-                        }
-                        setProgress(
-                            workDataOf(
-                                KEY_PROGRESS to done,
-                                KEY_TOTAL to total,
-                                KEY_SKIPPED to skipped.get(),
+                            setProgress(
+                                workDataOf(
+                                    KEY_PROGRESS to done,
+                                    KEY_TOTAL to total,
+                                    KEY_SKIPPED to skipped.get(),
+                                )
                             )
-                        )
+                        }
                         entity
                     }
                 }
             }.awaitAll().filterNotNull()
         }
 
-        if (docs.isEmpty()) {
-            throw IllegalStateException("No documents could be downloaded for ${task.slug}")
-        }
+        if (docs.isEmpty()) throw IllegalStateException("No documents could be downloaded for ${task.slug}")
 
         val uniqueDocs = docs.distinctBy { it.relativePath }
         db.documentDao().upsertAll(uniqueDocs)
-        db.publicationDao().markReady(task.publicationId, System.currentTimeMillis(), uniqueDocs.size)
+
+        // Re-read once to learn the generated ids, then prune pages that disappeared upstream
+        // and write the search index from the bodies we already have in memory.
+        val stored = db.documentDao().getAllForPublication(task.publicationId)
+        val byPath = stored.associateBy { it.relativePath }
+        val keep = uniqueDocs.mapTo(HashSet()) { it.relativePath }
+        val stale = stored.filter { it.relativePath !in keep }
+        if (stale.isNotEmpty()) {
+            stale.forEach { doc ->
+                runCatching { db.noteDao().markOrphaned(doc.id) }
+                doc.localPath?.let { path -> runCatching { File(path).delete() } }
+            }
+            val staleIds = stale.map { it.id }
+            db.bookmarkDao().deleteByDocumentIds(staleIds)
+            db.readingProgressDao().deleteByIds(staleIds)
+            db.documentDao().deleteByIds(staleIds)
+            db.documentFtsDao().deleteByIds(staleIds)
+        }
+
+        val ftsRows = uniqueDocs.mapNotNull { doc ->
+            val id = byPath[doc.relativePath]?.id ?: return@mapNotNull null
+            DocumentFtsEntity(
+                documentId = id,
+                title = doc.title,
+                description = doc.description.orEmpty(),
+                body = bodies[doc.relativePath].orEmpty(),
+            )
+        }
+        ftsRows.chunked(FTS_CHUNK).forEach { chunk -> db.documentFtsDao().upsertAll(chunk) }
+
+        val totalBytes = uniqueDocs.sumOf { doc ->
+            doc.localPath?.let { runCatching { File(it).length() }.getOrDefault(0L) } ?: 0L
+        }
+        db.publicationDao().markReady(
+            id = task.publicationId,
+            at = System.currentTimeMillis(),
+            count = uniqueDocs.size,
+            bytes = totalBytes,
+        )
         taskDao.clearForceRefresh(task.id)
         taskDao.setState(task.id, DownloadState.COMPLETED)
-        return Result.success(workDataOf(KEY_PROGRESS to uniqueDocs.size, KEY_TOTAL to total))
+        return Result.success(
+            workDataOf(
+                KEY_PROGRESS to uniqueDocs.size,
+                KEY_TOTAL to total,
+                KEY_SKIPPED to skipped.get(),
+            )
+        )
     }
 
     /**
@@ -188,13 +259,16 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpStatusException) {
-                // 404/410: page retired upstream. Any other 4xx: unreadable, skip.
-                if (e.code in 400..499) return -1L
+                // 404/410: page retired upstream. Other 4xx are almost always permanent too,
+                // except auth/rate-limit responses, which deserve a retry rather than silently
+                // producing a topic with pages missing.
+                if (e.code in 400..499 && e.code != 401 && e.code != 403 && e.code != 429) return -1L
                 if (++attempt >= DOC_ATTEMPTS) return -1L
             } catch (e: IOException) {
                 if (++attempt >= DOC_ATTEMPTS) return -1L
             }
-            delay(400L * attempt)
+            // Jitter stops eight workers from retrying in lockstep after a network blip.
+            delay(350L * attempt + Random.nextLong(0L, 250L))
         }
     }
 
@@ -203,6 +277,21 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         if (state == DownloadState.PAUSED || state == DownloadState.CANCELLED) {
             throw PauseSignal(completed, total)
         }
+    }
+
+    /** Maps each page to the nearest earlier heading path, for topic grouping. */
+    private fun parentPaths(toc: List<com.passion.knownow.core.parsing.TocEntry>, slug: String): Map<String, String> {
+        val parents = HashMap<String, String>(toc.size)
+        val stack = ArrayDeque<Pair<Int, String>>()
+        toc.forEach { entry ->
+            while (stack.isNotEmpty() && stack.last().first >= entry.depth) stack.removeLast()
+            val path = entry.url.substringAfter("/markdown/$slug/", "")
+            if (path.isNotBlank()) {
+                parents[path] = stack.lastOrNull()?.second.orEmpty()
+                stack.addLast(entry.depth to path)
+            }
+        }
+        return parents
     }
 
     private fun sha256(s: String): String {
@@ -230,5 +319,8 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         private const val PARALLELISM = 8
         private const val DOC_ATTEMPTS = 3
         private const val MAX_ATTEMPTS = 3
+        private const val STATE_CHECK_EVERY = 8
+        private const val PROGRESS_EVERY = 4
+        private const val FTS_CHUNK = 200
     }
 }

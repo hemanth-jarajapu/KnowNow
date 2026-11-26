@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,7 +85,7 @@ fun DiscoverScreen(
     val vm: DiscoverViewModel = viewModel()
     val state by vm.state.collectAsState()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         if (state.selectionMode) {
             SelectionBar(
                 count = state.selection.size,
@@ -111,7 +112,7 @@ fun DiscoverScreen(
                             Text(release.displayName)
                             if (release.isLatest) {
                                 Spacer(Modifier.width(4.dp))
-                                Text("â€¢", color = MaterialTheme.colorScheme.secondary)
+                                Text("•", color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     },
@@ -148,7 +149,7 @@ fun DiscoverScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
                         Spacer(Modifier.height(12.dp))
-                        Text("Syncing releasesâ€¦", style = MaterialTheme.typography.bodyMedium)
+                        Text("Syncing releases…", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -184,7 +185,7 @@ fun DiscoverScreen(
                     if (state.visiblePublications.isEmpty() && !state.loading) {
                         item {
                             Text(
-                                "No topics match â€œ${state.query}â€",
+                                "No topics match “${state.query}”",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 24.dp),
@@ -198,8 +199,8 @@ fun DiscoverScreen(
                             TopicCard(
                                 publication = pub,
                                 task = state.tasks[pub.id],
-                                summary = state.hints[pub.slug]?.summary,
-                                pageCount = state.hints[pub.slug]?.pageCount?.takeIf { it > 0 },
+                                summary = state.hints[pub.id]?.summary,
+                                pageCount = state.hints[pub.id]?.pageCount?.takeIf { it > 0 },
                                 onClick = {
                                     when {
                                         state.selectionMode -> vm.toggleSelection(pub.id)
@@ -359,6 +360,7 @@ private fun TopicActions(
             }
             DownloadState.FAILED -> {
                 IconButton(onClick = onResume) { Icon(Icons.Filled.Refresh, contentDescription = "Retry") }
+                IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = "Remove") }
             }
             DownloadState.COMPLETED -> {
                 Icon(
@@ -372,7 +374,7 @@ private fun TopicActions(
                     IconButton(onClick = onRefresh) {
                         Icon(
                             Icons.Filled.DownloadDone,
-                            contentDescription = "Saved offline â€” tap to refresh",
+                            contentDescription = "Saved offline — tap to refresh",
                             tint = MaterialTheme.colorScheme.tertiary,
                         )
                     }
@@ -437,7 +439,8 @@ private fun TopicDetailSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             Text(
                 publication.title,
@@ -451,7 +454,7 @@ private fun TopicDetailSheet(
                 buildString {
                     append(publication.releaseName)
                     val pages = if (ready) publication.docCount else preview?.pageCount ?: 0
-                    if (pages > 0) append(" · $pages pages")
+                    if (pages > 0) append(" · ${com.passion.knownow.ui.components.formatCount(pages)} pages")
                     if (publication.totalBytes > 0) append(" · ${formatBytes(publication.totalBytes)}")
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -502,7 +505,7 @@ private fun TopicDetailSheet(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (preview != null && preview.pageCount > 0) {
-                                "Download ${preview.pageCount} pages"
+                                "Download ${com.passion.knownow.ui.components.formatCount(preview.pageCount)} pages"
                             } else {
                                 "Download topic"
                             }
@@ -581,7 +584,7 @@ private fun TopicDetailSheet(
                             limit = PREVIEW_CHUNK
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search these ${entries.size} pages") },
+                        placeholder = { Text("Search these ${com.passion.knownow.ui.components.formatCount(entries.size)} pages") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

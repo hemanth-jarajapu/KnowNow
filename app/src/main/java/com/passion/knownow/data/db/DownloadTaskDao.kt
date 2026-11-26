@@ -35,6 +35,10 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET state = 'QUEUED', error = NULL, attempts = 0, updatedAt = :at WHERE id = :id")
     suspend fun resetForQueue(id: Long, at: Long = System.currentTimeMillis())
 
+    /** After a process death a task can be stuck in RUNNING with no WorkManager job. */
+    @Query("UPDATE download_tasks SET state = 'QUEUED', updatedAt = :at WHERE state = 'RUNNING'")
+    suspend fun requeueRunning(at: Long = System.currentTimeMillis())
+
     @Query("UPDATE download_tasks SET state = 'QUEUED', completed = 0, total = 0, bytes = 0, error = NULL, attempts = 0, forceRefresh = 1, updatedAt = :at WHERE id = :id")
     suspend fun resetForRefresh(id: Long, at: Long = System.currentTimeMillis())
 

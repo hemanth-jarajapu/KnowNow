@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReadingProgressEntity::class,
         HighlightEntity::class,
         DownloadTaskEntity::class,
+        DocumentFtsEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class KnowNowDatabase : RoomDatabase() {
@@ -29,8 +30,31 @@ abstract class KnowNowDatabase : RoomDatabase() {
     abstract fun highlightDao(): HighlightDao
     abstract fun downloadTaskDao(): DownloadTaskDao
     abstract fun libraryDao(): LibraryDao
+    abstract fun documentFtsDao(): DocumentFtsDao
 
     companion object {
+        /** v5 -> v6 added the unique indexes that keep catalogue sync idempotent. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM publications WHERE id NOT IN (
+                        SELECT MIN(id) FROM publications GROUP BY releaseName, slug
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    DELETE FROM documents WHERE id NOT IN (
+                        SELECT MIN(id) FROM documents GROUP BY publicationId, relativePath
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_publications_releaseName_slug` ON `publications` (`releaseName`, `slug`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_documents_publicationId_relativePath` ON `documents` (`publicationId`, `relativePath`)")
+            }
+        }
+
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -54,6 +78,17 @@ abstract class KnowNowDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_download_tasks_publicationId` ON `download_tasks` (`publicationId`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS `document_fts`
+                    USING FTS4(`title` TEXT NOT NULL, `description` TEXT NOT NULL, `body` TEXT NOT NULL)
+                    """.trimIndent()
+                )
             }
         }
     }
