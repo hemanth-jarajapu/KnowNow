@@ -24,6 +24,10 @@
 > **Release catalogue (v0.6.3):** Discover reads the upstream `llms.txt` family mapping and only
 > lists real documentation releases, dropping working branches and release-note branches.
 >
+> **Bottom action dock (v0.7.0):** Discover moves the release picker, filter and overflow actions
+> into a thumb-reachable dock above the bottom navigation. Filter expands from the dock and the
+> keyboard hides the navigation bar so the dock sits directly above it.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

@@ -3,6 +3,11 @@ package com.passion.knownow.ui.screens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,9 +51,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,14 +67,19 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +90,7 @@ import com.passion.knownow.core.parsing.TopicPreview
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.ReleaseEntity
 import com.passion.knownow.ui.components.TopicCard
 import com.passion.knownow.ui.components.formatBytes
 
@@ -94,87 +103,17 @@ fun DiscoverScreen(
 ) {
     val vm: DiscoverViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    var releaseMenu by remember { mutableStateOf(false) }
     var showDownloadAll by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        if (state.selectionMode) {
-            SelectionBar(
-                count = state.selection.size,
-                onClose = vm::clearSelection,
-                onDownload = vm::downloadSelected,
-            )
-        } else {
-            DiscoverHeader(
-                onOpenDownloads = onOpenDownloads,
-                onSelectTopics = vm::enableSelection,
-                onDownloadAll = { showDownloadAll = true },
-                onRefresh = vm::syncReleases,
-            )
-        }
-
-        val selectedRelease = state.releases.firstOrNull { it.name == state.selectedRelease }
-        ExposedDropdownMenuBox(
-            expanded = releaseMenu,
-            onExpandedChange = { releaseMenu = !releaseMenu },
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        ) {
-            OutlinedTextField(
-                value = selectedRelease?.displayName ?: "Choose a release",
-                onValueChange = {},
-                readOnly = true,
-                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                label = { Text("Release") },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = releaseMenu)
-                },
-                shape = RoundedCornerShape(16.dp),
-                singleLine = true,
-            )
-            ExposedDropdownMenu(
-                expanded = releaseMenu,
-                onDismissRequest = { releaseMenu = false },
-            ) {
-                state.releases.forEach { release ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (release.isLatest) "${release.displayName} · latest" else release.displayName
-                            )
-                        },
-                        onClick = {
-                            releaseMenu = false
-                            vm.selectRelease(release.name)
-                        },
-                    )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = vm::setQuery,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            placeholder = { Text("Filter topics") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = { vm.setQuery("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
-                    }
-                }
-            },
-            shape = RoundedCornerShape(16.dp),
-            singleLine = true,
-        )
+        DiscoverHeader()
 
         when {
-            state.syncing && state.publications.isEmpty() -> DiscoverSkeleton()
-            state.publications.isEmpty() && state.loading -> DiscoverSkeleton()
+            state.syncing && state.publications.isEmpty() -> DiscoverSkeleton(Modifier.weight(1f))
+            state.publications.isEmpty() && state.loading -> DiscoverSkeleton(Modifier.weight(1f))
             else -> {
                 LazyColumn(
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -252,6 +191,26 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        if (state.selectionMode) {
+            SelectionBar(
+                count = state.selection.size,
+                onClose = vm::clearSelection,
+                onDownload = vm::downloadSelected,
+            )
+        } else {
+            DiscoverBottomBar(
+                releases = state.releases,
+                selectedRelease = state.selectedRelease,
+                query = state.query,
+                onQueryChange = vm::setQuery,
+                onSelectRelease = vm::selectRelease,
+                onOpenDownloads = onOpenDownloads,
+                onSelectTopics = vm::enableSelection,
+                onDownloadAll = { showDownloadAll = true },
+                onRefresh = vm::syncReleases,
+            )
+        }
     }
 
     if (showDownloadAll) {
@@ -305,52 +264,223 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun DiscoverHeader(
+private fun DiscoverHeader() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+    ) {
+        Text(
+            "Discover",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            "ServiceNow docs, offline-first",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Bottom action dock: release picker, filter and the less-used actions all sit within thumb
+ * reach instead of in a top toolbar. The filter field expands from the dock so it can be
+ * summoned and dismissed without reaching for the top of the screen.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DiscoverBottomBar(
+    releases: List<ReleaseEntity>,
+    selectedRelease: String?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSelectRelease: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     onSelectTopics: () -> Unit,
     onDownloadAll: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Discover",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "ServiceNow docs, offline-first",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    var releaseMenu by remember { mutableStateOf(false) }
+    var actionsMenu by remember { mutableStateOf(false) }
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val selected = releases.firstOrNull { it.name == selectedRelease }
+
+    LaunchedEffect(filterOpen) {
+        if (filterOpen) {
+            focusRequester.requestFocus()
+        } else {
+            keyboard?.hide()
         }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Discover actions")
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            )
+            AnimatedVisibility(
+                visible = filterOpen,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                        .focusRequester(focusRequester),
+                    placeholder = { Text("Filter topics") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                )
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Select topics") },
-                    onClick = { menu = false; onSelectTopics() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Download entire release") },
-                    onClick = { menu = false; onDownloadAll() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Downloads") },
-                    onClick = { menu = false; onOpenDownloads() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Refresh releases") },
-                    onClick = { menu = false; onRefresh() },
-                )
+            AnimatedVisibility(visible = !filterOpen && query.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Filtered: “$query”",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onQueryChange("") }) { Text("Clear") }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExposedDropdownMenuBox(
+                    expanded = releaseMenu,
+                    onExpandedChange = { releaseMenu = !releaseMenu },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 12.dp,
+                                top = 7.dp,
+                                bottom = 7.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Release",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    selected?.displayName ?: "Choose release",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = "Choose release",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    ExposedDropdownMenu(
+                        expanded = releaseMenu,
+                        onDismissRequest = { releaseMenu = false },
+                    ) {
+                        releases.forEach { release ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (release.isLatest) {
+                                            "${release.displayName} · latest"
+                                        } else {
+                                            release.displayName
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    releaseMenu = false
+                                    onSelectRelease(release.name)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                FilledTonalIconButton(onClick = { filterOpen = !filterOpen }) {
+                    Icon(
+                        if (filterOpen) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = if (filterOpen) "Hide filter" else "Filter topics",
+                        tint = if (query.isNotBlank() && !filterOpen) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
+                Box {
+                    FilledTonalIconButton(onClick = { actionsMenu = true }) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "More actions",
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = actionsMenu,
+                        onDismissRequest = { actionsMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Select topics") },
+                            onClick = { actionsMenu = false; onSelectTopics() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Download entire release") },
+                            onClick = { actionsMenu = false; onDownloadAll() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Downloads") },
+                            onClick = { actionsMenu = false; onOpenDownloads() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Refresh releases") },
+                            onClick = { actionsMenu = false; onRefresh() },
+                        )
+                    }
+                }
             }
         }
     }
@@ -741,9 +871,11 @@ private fun ContentRow(entry: PreviewEntry) {
 private const val PREVIEW_CHUNK = 25
 
 @Composable
-private fun DiscoverSkeleton() {
+private fun DiscoverSkeleton(modifier: Modifier = Modifier) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         repeat(4) {
