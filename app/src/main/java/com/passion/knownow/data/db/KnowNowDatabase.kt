@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadTaskEntity::class,
         DocumentFtsEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class KnowNowDatabase : RoomDatabase() {
@@ -106,6 +106,13 @@ abstract class KnowNowDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `publications` ADD COLUMN `removedUpstream` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `highlights` ADD COLUMN `sectionIndex` INTEGER")
+            }
+        }
+
+        /** v10 -> v11 gives notes a title, separate from their body text. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `title` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

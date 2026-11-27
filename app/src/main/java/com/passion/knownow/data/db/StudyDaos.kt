@@ -45,7 +45,8 @@ interface NoteDao {
     @Query(
         """
         SELECT * FROM notes
-        WHERE content LIKE '%' || :q || '%'
+        WHERE title LIKE '%' || :q || '%'
+           OR content LIKE '%' || :q || '%'
            OR tags LIKE '%' || :q || '%'
            OR documentTitleSnapshot LIKE '%' || :q || '%'
         ORDER BY updatedAt DESC

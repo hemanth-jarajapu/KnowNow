@@ -47,6 +47,7 @@ data class NoteEntity(
     // Soft reference: the document may be deleted later. We keep the note and
     // fall back to the snapshot fields below so it stays useful.
     val documentId: Long,
+    val title: String = "",
     val publicationId: Long,
     val releaseName: String = "",
     val documentTitleSnapshot: String = "",

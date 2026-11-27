@@ -30,6 +30,19 @@ class MigrationTest {
         migrated.close()
     }
 
+    @Test
+    fun migrate10To11() {
+        helper.createDatabase(TEST_DB, 10).close()
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DB,
+            11,
+            true,
+            KnowNowDatabase.MIGRATION_10_11,
+        )
+        assertTrue(migrated.isOpen)
+        migrated.close()
+    }
+
     private companion object {
         const val TEST_DB = "migration-test.db"
     }

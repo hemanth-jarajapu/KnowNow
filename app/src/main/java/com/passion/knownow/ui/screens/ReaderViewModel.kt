@@ -67,6 +67,7 @@ class ReaderViewModel : ViewModel() {
         existing: NoteEntity?,
         document: DocumentEntity,
         publicationTitle: String,
+        title: String,
         content: String,
         tags: String,
         onSaved: () -> Unit = {},
@@ -77,6 +78,7 @@ class ReaderViewModel : ViewModel() {
                     NoteEntity(
                         id = existing?.id ?: 0L,
                         documentId = document.id,
+                        title = title,
                         publicationId = document.publicationId,
                         releaseName = existing?.releaseName.orEmpty(),
                         documentTitleSnapshot = document.title,

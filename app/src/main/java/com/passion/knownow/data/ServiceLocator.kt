@@ -40,6 +40,7 @@ object ServiceLocator {
                 KnowNowDatabase.MIGRATION_7_8,
                 KnowNowDatabase.MIGRATION_8_9,
                 KnowNowDatabase.MIGRATION_9_10,
+                KnowNowDatabase.MIGRATION_10_11,
             )
             .build()
     }

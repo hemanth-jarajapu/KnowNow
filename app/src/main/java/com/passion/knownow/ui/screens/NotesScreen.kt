@@ -96,7 +96,11 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                     if (notes.isNotEmpty()) {
                         IconButton(onClick = {
                             val md = notes.joinToString("\n\n") {
-                                "- ${it.content}\n  — ${it.documentTitleSnapshot}"
+                                buildString {
+                                    if (it.title.isNotBlank()) append("## ${it.title}\n")
+                                    append(it.content)
+                                    append("\n— ${it.documentTitleSnapshot}")
+                                }
                             }
                             runCatching {
                                 context.startActivity(
@@ -173,9 +177,10 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
         NoteEditDialog(
             note = note,
             onDismiss = { editing = null },
-            onSave = { content, tags ->
+            onSave = { title, content, tags ->
                 vm.save(
                     note.copy(
+                        title = title,
                         content = content,
                         tags = tags,
                         updatedAt = System.currentTimeMillis(),
@@ -236,6 +241,15 @@ private fun NoteCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
+                    if (note.title.isNotBlank()) {
+                        Text(
+                            note.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         note.content,
                         style = MaterialTheme.typography.bodyMedium,
@@ -322,8 +336,9 @@ private fun NoteCard(
 private fun NoteEditDialog(
     note: NoteEntity,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, String) -> Unit,
 ) {
+    var title by remember(note.id) { mutableStateOf(note.title) }
     var content by remember(note.id) { mutableStateOf(note.content) }
     var tags by remember(note.id) { mutableStateOf(note.tags) }
     AlertDialog(
@@ -332,10 +347,18 @@ private fun NoteEditDialog(
         text = {
             Column {
                 OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text("Note") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     minLines = 3,
                     shape = RoundedCornerShape(14.dp),
                 )
@@ -350,9 +373,10 @@ private fun NoteEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(content.trim(), tags.trim()) }, enabled = content.isNotBlank()) {
-                Text("Save")
-            }
+            TextButton(
+                onClick = { onSave(title.trim(), content.trim(), tags.trim()) },
+                enabled = content.isNotBlank(),
+            ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

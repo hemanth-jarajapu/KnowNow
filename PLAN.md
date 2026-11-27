@@ -41,6 +41,9 @@
 > Topic merges a page with its child section into one card, Reader progress is weighted by
 > section length and reaches 100%, and reading positions restore to the exact scroll offset.
 >
+> **Reader interaction and notes (v0.8.2):** reader chrome toggles with a tap, positions save on
+> exit, highlights can no longer be typed manually, and notes gained a title field.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

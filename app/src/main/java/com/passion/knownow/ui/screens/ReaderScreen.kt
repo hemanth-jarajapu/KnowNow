@@ -88,6 +88,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -103,6 +104,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -260,19 +262,25 @@ fun ReaderScreen(
     }
 
     var hideChrome by remember { mutableStateOf(false) }
-    LaunchedEffect(listState) {
-        var lastIndex = 0
-        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
-            if (index > lastIndex) hideChrome = true
-            if (index < lastIndex || index <= 1) hideChrome = false
-            lastIndex = index
-        }
-    }
 
     var restored by remember(documentId) { mutableStateOf(false) }
     // Progress tracking only starts once the restore scroll has landed. Otherwise the reader
     // would immediately persist item 0 and wipe the very position it just restored.
     var trackProgress by remember(documentId) { mutableStateOf(false) }
+    var lastKnownProgress by remember(documentId) { mutableStateOf(0f) }
+
+    fun currentProgress(): Float {
+        if (sections.isEmpty()) return 0f
+        val first = listState.firstVisibleItemIndex
+        if (first <= 0) return 0f
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }
+        val within = if (item == null || item.size <= 0) {
+            0f
+        } else {
+            (listState.firstVisibleItemScrollOffset.toFloat() / item.size).coerceIn(0f, 1f)
+        }
+        return (((first - 1) + within) / sections.size).coerceIn(0f, 1f)
+    }
     val sectionWeights = remember(sections) {
         sections.map { it.markdown.length.coerceAtLeast(1).toFloat() }
     }
@@ -317,22 +325,27 @@ fun ReaderScreen(
     LaunchedEffect(documentId, sections.size) {
         if (!restored && sections.isNotEmpty()) {
             val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
+            lastKnownProgress = saved
             val position = (saved * sections.size).coerceIn(0f, sections.size - 0.0001f)
             val target = position.toInt().coerceIn(0, sections.size - 1)
             val within = (position - target).coerceIn(0f, 1f)
             if (saved > 0.0001f) {
-                runCatching { listState.scrollToItem(target + 1) }
-                if (within > 0.01f) {
-                    var item = listState.layoutInfo.visibleItemsInfo
+                // Schedule the jump for the next layout. This is what survives a cold open:
+                // scrollToItem can complete before the LazyColumn has measured anything.
+                listState.requestScrollToItem(target + 1)
+                var item = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.index == target + 1 }
+                var guard = 0
+                while ((item == null || item.size <= 0) && guard < 60) {
+                    withFrameNanos { }
+                    item = listState.layoutInfo.visibleItemsInfo
                         .firstOrNull { it.index == target + 1 }
-                    var guard = 0
-                    while (item == null && guard < 30) {
-                        withFrameNanos { }
-                        item = listState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.index == target + 1 }
-                        guard++
+                    guard++
+                }
+                item?.let {
+                    if (within > 0.01f) {
+                        runCatching { listState.scrollBy(it.size * within) }
                     }
-                    item?.let { runCatching { listState.scrollBy(it.size * within) } }
                 }
             }
             restored = true
@@ -347,25 +360,23 @@ fun ReaderScreen(
         if (!trackProgress || sections.isEmpty()) return@LaunchedEffect
         snapshotFlow {
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.collectLatest { (first, _) ->
+        }.collectLatest {
             // Only the position the reader settled on is persisted; a fast fling cancels
             // the previous write instead of queueing one Room transaction per item.
-            delay(700)
-            val sectionIndex = first - 1
-            val progress = if (sectionIndex < 0) {
-                0f
-            } else {
-                val item = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == first }
-                val within = if (item == null || item.size <= 0) {
-                    0f
-                } else {
-                    (listState.firstVisibleItemScrollOffset.toFloat() / item.size)
-                        .coerceIn(0f, 1f)
-                }
-                ((sectionIndex + within) / sections.size).coerceIn(0f, 1f)
+            lastKnownProgress = currentProgress()
+            delay(250)
+            vm.saveProgress(documentId, lastKnownProgress)
+        }
+    }
+    // Leaving the reader immediately (back, predictive back, or navigating to a link) should
+    // still keep the position the user was looking at, not the last debounced sample.
+    DisposableEffect(documentId, trackProgress) {
+        onDispose {
+            // A reader that was already at the top must not write 0 over a newer position
+            // saved by the next reader opened immediately afterwards.
+            if (trackProgress && lastKnownProgress > 0.001f) {
+                vm.saveProgress(documentId, lastKnownProgress)
             }
-            vm.saveProgress(documentId, progress)
         }
     }
 
@@ -475,7 +486,14 @@ fun ReaderScreen(
         }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalUriHandler provides uriHandler) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .pointerInput(Unit) {
+                        detectTapGestures { hideChrome = !hideChrome }
+                    },
+            ) {
                 // A link to a topic that isn't on the device: offer the download instead of
                 // silently throwing the reader into a browser.
                 topicOffer?.let { offer ->
@@ -1241,13 +1259,14 @@ fun ReaderScreen(
                 state = noteState,
                 documentTitle = doc?.title.orEmpty(),
                 publicationTitle = state.publicationTitle.orEmpty(),
-                onSave = { content, tags ->
+                onSave = { title, content, tags ->
                     doc?.let { document ->
                         val existing = notes.firstOrNull { it.id == noteState.editingId }
                         vm.saveNote(
                             existing = existing,
                             document = document,
                             publicationTitle = state.publicationTitle.orEmpty(),
+                            title = title,
                             content = content,
                             tags = tags,
                             onSaved = { noteState.reset() },
@@ -1256,6 +1275,7 @@ fun ReaderScreen(
                 },
                 onEdit = { note ->
                     noteState.editingId = note.id
+                    noteState.title = note.title
                     noteState.text = note.content
                     noteState.tags = note.tags
                 },
@@ -1268,40 +1288,35 @@ fun ReaderScreen(
     }
 
     if (showHighlights) {
-        var text by remember(documentId) { mutableStateOf("") }
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showHighlights = false },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
-                Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text("Save a passage") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    shape = RoundedCornerShape(16.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        val value = text.trim()
-                        if (value.isNotEmpty()) {
-                            vm.saveHighlight(
-                                documentId = documentId,
-                                text = value,
-                                sectionIndex = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0),
-                            )
-                            text = ""
-                        }
-                    }) { Text("Save highlight") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Highlights",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = { showHighlights = false }) { Text("Done") }
                 }
-                if (highlights.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
+                Text(
+                    "Select text while reading and tap Highlight to save a passage.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                if (highlights.isEmpty()) {
+                    Text(
+                        "No highlights on this page yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 20.dp),
+                    )
+                } else {
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
                         items(highlights, key = { it.id }) { item ->
                             Row(
@@ -1339,11 +1354,13 @@ fun ReaderScreen(
 /** Small holder so the note sheet keeps its draft while the list refreshes. */
 class NoteSheetState {
     var editingId by mutableStateOf<Long?>(null)
+    var title by mutableStateOf("")
     var text by mutableStateOf("")
     var tags by mutableStateOf("")
 
     fun reset() {
         editingId = null
+        title = ""
         text = ""
         tags = ""
     }
@@ -1355,7 +1372,7 @@ private fun NoteSheet(
     state: NoteSheetState,
     documentTitle: String,
     publicationTitle: String,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, String) -> Unit,
     onEdit: (NoteEntity) -> Unit,
     onDelete: (NoteEntity) -> Unit,
 ) {
@@ -1376,10 +1393,18 @@ private fun NoteSheet(
         }
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
+            value = state.title,
+            onValueChange = { state.title = it },
+            label = { Text("Title") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+        )
+        OutlinedTextField(
             value = state.text,
             onValueChange = { state.text = it },
             label = { Text("Your note") },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             minLines = 3,
             shape = RoundedCornerShape(16.dp),
         )
@@ -1394,7 +1419,7 @@ private fun NoteSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
                 enabled = state.text.isNotBlank(),
-                onClick = { onSave(state.text.trim(), state.tags.trim()) },
+                onClick = { onSave(state.title.trim(), state.text.trim(), state.tags.trim()) },
             ) {
                 Text(if (state.editingId == null) "Save note" else "Update note")
             }
@@ -1419,6 +1444,13 @@ private fun NoteSheet(
                     ) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f)) {
+                                if (note.title.isNotBlank()) {
+                                    Text(
+                                        note.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                                 Text(note.content, style = MaterialTheme.typography.bodyMedium)
                                 if (note.tags.isNotBlank()) {
                                     Text(
