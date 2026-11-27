@@ -4,6 +4,7 @@ import com.passion.knownow.core.parsing.DocNormalizer
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.KnowNowDatabase
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.PublicationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URLDecoder
@@ -68,7 +69,7 @@ class DocLinkResolver(private val db: KnowNowDatabase) {
         val publication = runCatching { db.publicationDao().getBySlug(slug) }.getOrNull()
             ?: return@withContext DocLinkTarget.External(siteUrl(target, slug, path))
 
-        if (publication.status != "READY") {
+        if (publication.status != PublicationStatus.READY) {
             DocLinkTarget.NeedsTopic(publication, path, siteUrl(target, slug, path))
         } else {
             DocLinkTarget.Unavailable(publication.title, siteUrl(target, slug, path))

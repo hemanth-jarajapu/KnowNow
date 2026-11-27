@@ -89,6 +89,7 @@ import com.passion.knownow.core.parsing.TopicPreview
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.PublicationStatus
 import com.passion.knownow.data.db.ReleaseEntity
 import com.passion.knownow.ui.components.BottomDock
 import com.passion.knownow.ui.components.BottomDockActiveFilter
@@ -138,10 +139,16 @@ fun DiscoverScreen(
                             }
                         }
                     }
-                    if (state.visiblePublications.isEmpty() && !state.loading) {
+                    // The error and the empty state say different things, so only one of them
+                    // is shown: a failed load is not an empty catalogue.
+                    if (state.error == null && state.visiblePublications.isEmpty() && !state.loading) {
                         item {
                             Text(
-                                "No topics match “${state.query}”",
+                                if (state.query.isBlank()) {
+                                    "No topics in this release yet."
+                                } else {
+                                    "No topics match “${state.query}”"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 24.dp),
@@ -150,7 +157,7 @@ fun DiscoverScreen(
                     }
                     items(state.visiblePublications, key = { it.id }) { pub ->
                         val selected = pub.id in state.selection
-                        val ready = pub.status == "READY"
+                        val ready = pub.status == PublicationStatus.READY
                         // A completed task is history, not live progress; showing it here made
                         // an offline topic read "1,257 docs" while the library had 1,254 pages.
                         val activeTask = state.tasks[pub.id]
@@ -216,7 +223,7 @@ fun DiscoverScreen(
     }
 
     if (showDownloadAll) {
-        val pending = state.publications.filter { it.status != "READY" }
+        val pending = state.publications.filter { it.status != PublicationStatus.READY }
         val knownPages = pending.sumOf { state.hints[it.id]?.pageCount ?: 0 }
         AlertDialog(
             onDismissRequest = { showDownloadAll = false },
@@ -248,7 +255,7 @@ fun DiscoverScreen(
             publication = pub,
             documents = state.detailDocuments,
             taskState = state.tasks[pub.id]?.state?.takeIf { it != DownloadState.COMPLETED },
-            ready = pub.status == "READY",
+            ready = pub.status == PublicationStatus.READY,
             preview = state.preview,
             previewLoading = state.previewLoading,
             previewError = state.previewError,
@@ -312,7 +319,9 @@ private fun DiscoverBottomBar(
 
     LaunchedEffect(filterOpen) {
         if (filterOpen) {
-            focusRequester.requestFocus()
+            // The field may not be attached yet when the dock appears, and asking for focus
+            // on an unattached requester throws.
+            runCatching { focusRequester.requestFocus() }
         } else {
             keyboard?.hide()
         }

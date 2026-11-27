@@ -20,6 +20,8 @@ import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskDao
 import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.KnowNowDatabase
+import com.passion.knownow.data.db.PublicationStatus
+import com.passion.knownow.data.db.deleteDocumentRows
 import com.passion.knownow.data.network.HttpStatusException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +88,9 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
     }
 
     private suspend fun download(task: DownloadTaskEntity): Result {
+        // Become a foreground service before the first byte: the index can be a few hundred
+        // kilobytes, and a worker that is still not foreground after ten minutes is killed.
+        enterForeground(task, 0, 0, 0)
         val indexPath = "${DocsSourceConfig.RAW_BASE}/${DocsSourceConfig.OWNER}/${DocsSourceConfig.REPO}/${task.releaseName}/markdown/${task.slug}/index.md"
         val indexText = fetcher.get(indexPath, forceRefresh = task.forceRefresh)
 
@@ -105,7 +110,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
         // A refresh must not replace a healthy offline topic with a truncated upstream
         // table of contents. The old copy stays on disk until the user explicitly retries.
-        if (publication?.status == "READY" &&
+        if (publication?.status == PublicationStatus.READY &&
             existingDocs.size >= MIN_GUARD_PAGES &&
             toc.size < existingDocs.size * SHRINK_GUARD_RATIO
         ) {
@@ -120,14 +125,12 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         // A resumed run counts pages again, so showing the previous run's completed count
         // would make the bar jump backwards on the first progress write.
         taskDao.updateProgress(task.id, total, 0, 0L)
-        enterForeground(task, 0, 0, 0)
 
         val baseDir = File(applicationContext.filesDir, "docs/${task.releaseName}/${task.slug}")
         val semaphore = Semaphore(PARALLELISM)
         val completed = AtomicInteger(0)
         val bytes = AtomicLong(0L)
         val skipped = AtomicInteger(0)
-        val retired = AtomicInteger(0)
         val skippedPaths = Collections.synchronizedList(mutableListOf<String>())
         // Pages whose refresh failed but whose previous copy is still readable. They stay in
         // the topic instead of being deleted because of a transient network failure.
@@ -155,11 +158,12 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                         // the topic directory.
                         val canonicalTarget = runCatching { target.canonicalPath }.getOrNull()
                         val canonicalBase = runCatching { baseDir.canonicalPath }.getOrNull()
-                        if (relative.isBlank() || relative.contains("..") || canonicalTarget == null ||
+                        if (relative.isBlank() || escapesTopic(relative) || canonicalTarget == null ||
                             canonicalBase == null ||
                             !canonicalTarget.startsWith(canonicalBase + File.separator)
                         ) {
-                            noteSkip(relative.ifBlank { entry.url })
+                            // The index points somewhere that can never be written safely.
+                            // That is a broken entry, not a page the user failed to download.
                             completed.incrementAndGet()
                             return@withPermit
                         }
@@ -179,7 +183,6 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                             } else if (fetched.permanent) {
                                 // The index still lists this page but upstream returns 404/410.
                                 // It is retired, not a page the user failed to download.
-                                retired.incrementAndGet()
                                 runCatching { if (target.exists()) target.delete() }
                             } else {
                                 noteSkip(relative)
@@ -245,8 +248,17 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         val stale = stored.filter { it.relativePath !in keep }
         val keptDocs = stored.filter { it.relativePath in keep }
 
-        // Delete files first (best effort) so a database failure cannot leave rows pointing at
-        // missing files; orphaned files are recoverable and are cleaned by the next refresh.
+        // A cancel that landed while the pages were downloading has to win: the files are
+        // already gone, so the topic must not be marked ready.
+        val taskState = taskDao.getById(task.id)?.state
+        if (taskState != DownloadState.RUNNING) {
+            throw CancellationException("Download ${task.id} was $taskState before it finished")
+        }
+
+        // Remove the rows first and the files afterwards. The other order leaves rows pointing
+        // at pages that are no longer on disk when the transaction fails; this one can only
+        // leave an orphaned file, which the next refresh cleans up.
+        db.deleteDocumentRows(stale.map { it.id })
         stale.forEach { doc ->
             doc.localPath?.let { path -> runCatching { File(path).delete() } }
         }
@@ -259,13 +271,12 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         val now = System.currentTimeMillis()
 
         db.withTransaction {
-            if (stale.isNotEmpty()) {
-                stale.forEach { runCatching { db.noteDao().markOrphaned(it.id) } }
-                val staleIds = stale.map { it.id }
-                db.bookmarkDao().deleteByDocumentIds(staleIds)
-                db.readingProgressDao().deleteByIds(staleIds)
-                db.documentDao().deleteByIds(staleIds)
-                db.documentFtsDao().deleteByIds(staleIds)
+            // Re-read the task inside the transaction: cancelling a download is allowed to
+            // land while the pages were still arriving, and a cancelled topic must not be
+            // published as offline-ready.
+            val current = taskDao.getById(task.id)?.state
+            if (current != DownloadState.RUNNING) {
+                throw CancellationException("Download ${task.id} is $current")
             }
             db.publicationDao().markReady(
                 id = task.publicationId,
@@ -314,6 +325,13 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             delay(350L * attempt + Random.nextLong(0L, 250L))
         }
     }
+
+    /**
+     * True when a relative path tries to climb out of the topic directory. Only a path
+     * *segment* named `..` escapes; a file called `api..md` is perfectly ordinary.
+     */
+    private fun escapesTopic(relative: String): Boolean =
+        relative.split('/').any { it == ".." }
 
     private suspend fun enterForeground(
         task: DownloadTaskEntity,

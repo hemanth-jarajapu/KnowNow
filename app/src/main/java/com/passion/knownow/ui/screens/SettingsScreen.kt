@@ -179,10 +179,9 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
+                // The slider owns its own value while it is being dragged. Feeding the stored
+                // preference back into it made the thumb fight the finger on a slow write.
                 val sizeSlider = remember { SliderState(scale, 0, 0.85f..1.35f) }
-                LaunchedEffect(scale) {
-                    if (sizeSlider.value != scale) sizeSlider.value = scale
-                }
                 Slider(state = sizeSlider, onValueChange = { vm.setFontScale(it) })
             }
 
@@ -193,7 +192,7 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                     checked = allowMetered,
                     onChange = vm::setAllowMeteredDownloads,
                 )
-                if (!notificationsGranted) {
+                if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Download progress notification", style = MaterialTheme.typography.bodyLarge)

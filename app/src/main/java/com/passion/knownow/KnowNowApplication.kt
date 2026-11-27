@@ -4,13 +4,9 @@ import android.app.Application
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.repository.SearchIndexer
 import com.passion.knownow.data.work.DownloadNotifications
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class KnowNowApplication : Application() {
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -18,6 +14,12 @@ class KnowNowApplication : Application() {
         DownloadNotifications.ensureChannel(this)
         // Index pages downloaded before full-text search existed. It runs once, in small
         // batches, and yields to the UI; a library that is already indexed costs one query.
-        appScope.launch { runCatching { SearchIndexer.ensureIndex() } }
+        ServiceLocator.appScope.launch { runCatching { SearchIndexer.ensureIndex() } }
+        // A process kill leaves a download row behind that says RUNNING while WorkManager has
+        // no job for it. The sweep runs here, before any worker can start, so a live download
+        // can never cancel its own job.
+        ServiceLocator.appScope.launch {
+            runCatching { ServiceLocator.downloadRepository.recoverStuckTasks() }
+        }
     }
 }

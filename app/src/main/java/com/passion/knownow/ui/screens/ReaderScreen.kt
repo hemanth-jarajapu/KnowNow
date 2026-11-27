@@ -32,9 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.shape.CircleShape
@@ -84,9 +84,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -165,7 +167,9 @@ fun ReaderScreen(
     val fontScale by settings.fontScale.collectAsStateWithLifecycle()
     val appThemeMode by settings.themeMode.collectAsStateWithLifecycle()
 
-    val listState = rememberLazyListState()
+    // Keyed by the document: opening a different page inside the same composition has to
+    // start at the top instead of inheriting the previous page's scroll position.
+    val listState = remember(documentId) { LazyListState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
@@ -246,13 +250,19 @@ fun ReaderScreen(
                     MarkdownTextExtractor.chunks(vm.speechText())
                 }.getOrDefault(emptyList())
                 if (chunks.isEmpty()) return@launch
-                remainingUtterances.set(chunks.size)
+                // Each run gets its own utterance ids: a late callback from a previous batch
+                // must not decrement the counter of the run that is happening now.
+                val runId = System.nanoTime()
+                var queued = 0
                 chunks.forEachIndexed { index, chunk ->
                     val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    runCatching {
-                        engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
-                    }
+                    val spoken = runCatching {
+                        engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$runId-$index")
+                    }.isSuccess
+                    if (spoken) queued++
                 }
+                if (queued == 0) return@launch
+                remainingUtterances.set(queued)
                 speaking = true
             }
         }
@@ -262,74 +272,44 @@ fun ReaderScreen(
     }
 
     var hideChrome by remember { mutableStateOf(false) }
+    val loadingState = rememberUpdatedState(state.loading)
 
     var restored by remember(documentId) { mutableStateOf(false) }
     // Progress tracking only starts once the restore scroll has landed. Otherwise the reader
     // would immediately persist item 0 and wipe the very position it just restored.
     var trackProgress by remember(documentId) { mutableStateOf(false) }
-    var lastKnownProgress by remember(documentId) { mutableStateOf(0f) }
+    var lastKnownProgress by remember(documentId) { mutableFloatStateOf(0f) }
 
-    fun currentProgress(): Float {
-        if (sections.isEmpty()) return 0f
-        val first = listState.firstVisibleItemIndex
-        if (first <= 0) return 0f
-        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }
-        val within = if (item == null || item.size <= 0) {
-            0f
-        } else {
-            (listState.firstVisibleItemScrollOffset.toFloat() / item.size).coerceIn(0f, 1f)
-        }
-        return (((first - 1) + within) / sections.size).coerceIn(0f, 1f)
+    // Section length decides how much of the document each section counts for. The stored
+    // percentage and the scrollbar both use these weights, so they can never disagree.
+    val weights = remember(sections) { SectionWeights.of(sections) }
+
+    fun currentProgress(): Float = computeReaderProgress(listState, weights)
+
+    val scrollProgress by remember(listState, weights) {
+        derivedStateOf { computeReaderProgress(listState, weights) }
     }
-    val sectionWeights = remember(sections) {
-        sections.map { it.markdown.length.coerceAtLeast(1).toFloat() }
+    // Reading the scroll position straight from the list state would recompose the reader on
+    // every frame of a fling.
+    val showBackToTop by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 3 }
     }
-    val totalSectionWeight = remember(sectionWeights) {
-        sectionWeights.sum().coerceAtLeast(1f)
-    }
-    val scrollProgress by remember(listState, sectionWeights, totalSectionWeight) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()
-            val atEnd = last != null &&
-                last.index == info.totalItemsCount - 1 &&
-                last.offset + last.size <= info.viewportEndOffset + 2
-            when {
-                sections.isEmpty() -> 0f
-                // The list cannot scroll any further, or the final item is fully visible.
-                !listState.canScrollForward || atEnd -> 1f
-                // Still on the header item.
-                listState.firstVisibleItemIndex <= 0 -> 0f
-                else -> {
-                    val first = info.visibleItemsInfo.firstOrNull()
-                    val sectionIndex = ((first?.index ?: 1) - 1)
-                        .coerceIn(0, sections.lastIndex)
-                    val within = if (first == null || first.size <= 0) {
-                        0f
-                    } else {
-                        (listState.firstVisibleItemScrollOffset.toFloat() / first.size)
-                            .coerceIn(0f, 1f)
-                    }
-                    val before = sectionWeights.take(sectionIndex).sum()
-                    val current = sectionWeights.getOrElse(sectionIndex) { 0f }
-                    ((before + current * within) / totalSectionWeight).coerceIn(0f, 1f)
-                }
-            }
-        }
+    val currentSectionIndex by remember(listState) {
+        derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
     }
     val animatedScroll by animateFloatAsState(
         targetValue = scrollProgress,
         animationSpec = tween(durationMillis = 120, easing = LinearEasing),
         label = "reader-scroll",
     )
-    LaunchedEffect(documentId, sections.size) {
+    LaunchedEffect(documentId, sections) {
         if (!restored && sections.isNotEmpty()) {
             val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
             lastKnownProgress = saved
-            val position = (saved * sections.size).coerceIn(0f, sections.size - 0.0001f)
-            val target = position.toInt().coerceIn(0, sections.size - 1)
-            val within = (position - target).coerceIn(0f, 1f)
             if (saved > 0.0001f) {
+                // The stored fraction is weighted by section length, so the position is found by
+                // walking the same weights instead of multiplying by the number of sections.
+                val (target, within) = weights.locate(saved)
                 // Schedule the jump for the next layout. This is what survives a cold open:
                 // scrollToItem can complete before the LazyColumn has measured anything.
                 listState.requestScrollToItem(target + 1)
@@ -342,11 +322,14 @@ fun ReaderScreen(
                         .firstOrNull { it.index == target + 1 }
                     guard++
                 }
-                item?.let {
-                    if (within > 0.01f) {
-                        runCatching { listState.scrollBy(it.size * within) }
-                    }
+                // Scroll with an offset in one call: a separate scroll afterwards would be
+                // overwritten by the pending request and lose the position inside the section.
+                val offset = if (item == null || item.size <= 0) {
+                    0
+                } else {
+                    (item.size * within).toInt()
                 }
+                runCatching { listState.scrollToItem(target + 1, offset) }
             }
             restored = true
             delay(600)
@@ -387,6 +370,18 @@ fun ReaderScreen(
     var showNotes by remember { mutableStateOf(false) }
     var showHighlights by remember { mutableStateOf(false) }
     var overrideEnabled by remember(docOverride) { mutableStateOf(docOverride != null) }
+
+    // A jump requested from the contents or search sheet. The sheet leaves the composition in
+    // the same frame as the tap, so the scroll is requested rather than performed: the list
+    // applies it on its next layout pass and the jump cannot be thrown away.
+    var pendingJump by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pendingJump) {
+        val target = pendingJump ?: return@LaunchedEffect
+        pendingJump = null
+        listState.requestScrollToItem(target)
+        withFrameNanos { }
+        runCatching { listState.scrollToItem(target) }
+    }
 
     val notes by remember(documentId) {
         vm.observeNotes(documentId)
@@ -491,7 +486,9 @@ fun ReaderScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .pointerInput(Unit) {
-                        detectTapGestures { hideChrome = !hideChrome }
+                        // A tap on the loading spinner must not hide the bars before the
+                        // content has even arrived.
+                        detectTapGestures { if (!loadingState.value) hideChrome = !hideChrome }
                     },
             ) {
                 // A link to a topic that isn't on the device: offer the download instead of
@@ -701,7 +698,9 @@ fun ReaderScreen(
                             .fillMaxHeight()
                             .padding(
                                 top = topInset + if (hideChrome) 12.dp else 72.dp,
-                                bottom = navBarBottom + 20.dp,
+                                // The reading bar floats over the right edge, so the track has to
+                                // stop above it or two thirds of it is invisible.
+                                bottom = navBarBottom + if (hideChrome) 20.dp else 92.dp,
                                 end = 5.dp,
                             )
                             .width(4.dp),
@@ -884,7 +883,13 @@ fun ReaderScreen(
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 92.dp),
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            // The toolbar rests on top of the reading bar, so it has to move up
+                            // with it instead of floating over the page.
+                            bottom = navBarBottom + if (hideChrome) 18.dp else 92.dp,
+                        ),
                 ) {
                     Surface(
                         modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
@@ -943,7 +948,7 @@ fun ReaderScreen(
                 }
 
                 AnimatedVisibility(
-                    visible = listState.firstVisibleItemIndex > 3 && !state.loading,
+                    visible = showBackToTop && selectedText.isBlank() && !state.loading,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
@@ -1060,22 +1065,14 @@ fun ReaderScreen(
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 } else {
-                    val currentSection = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
                     LazyColumn(Modifier.heightIn(max = 460.dp)) {
                         items(tocItems, key = { it.first }) { (index, section, title) ->
                             Surface(
                                 onClick = {
                                     showToc = false
-                                    scope.launch {
-                                        // Let the sheet leave composition before moving the
-                                        // reader; a jump requested while it is still laid out
-                                        // is often discarded by the next measure pass.
-                                        withFrameNanos { }
-                                        withFrameNanos { }
-                                        runCatching { listState.scrollToItem(index + 1) }
-                                    }
+                                    pendingJump = index + 1
                                 },
-                                color = if (index == currentSection) {
+                                color = if (index == currentSectionIndex) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                                 } else {
                                     Color.Transparent
@@ -1154,11 +1151,7 @@ fun ReaderScreen(
                                 Surface(
                                     onClick = {
                                         showSearch = false
-                                        scope.launch {
-                                            withFrameNanos { }
-                                            withFrameNanos { }
-                                            runCatching { listState.scrollToItem(index + 1) }
-                                        }
+                                        pendingJump = index + 1
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -1282,10 +1275,18 @@ fun ReaderScreen(
                             existing = existing,
                             document = document,
                             publicationTitle = state.publicationTitle.orEmpty(),
+                            releaseName = state.releaseName,
                             title = title,
                             content = content,
                             tags = tags,
                             onSaved = { noteState.reset() },
+                            onFailed = {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Couldn't save the note. Try again.",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            },
                         )
                     }
                 },
@@ -1548,4 +1549,31 @@ private fun openExternally(context: android.content.Context, url: String) {
             android.content.Intent(android.content.Intent.ACTION_VIEW, url.toUri())
         )
     }
+}
+
+/**
+ * How far through the document the reader is, as a fraction from 0 to 1.
+ *
+ * The scrollbar and the stored percentage both come from here, so the number on the home
+ * screen always matches the bar in the reader. A document that cannot scroll any further is
+ * at 100%, not at "the last section minus one".
+ */
+private fun computeReaderProgress(listState: LazyListState, weights: SectionWeights): Float {
+    if (weights.size == 0) return 0f
+    val info = listState.layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull()
+    val atEnd = last != null &&
+        last.index == info.totalItemsCount - 1 &&
+        last.offset + last.size <= info.viewportEndOffset + 2
+    if (!listState.canScrollForward || atEnd) return 1f
+    val index = listState.firstVisibleItemIndex
+    // Still on the header item.
+    if (index <= 0) return 0f
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val within = if (item == null || item.size <= 0) {
+        0f
+    } else {
+        (listState.firstVisibleItemScrollOffset.toFloat() / item.size).coerceIn(0f, 1f)
+    }
+    return weights.fraction(index - 1, within)
 }

@@ -68,5 +68,9 @@ object DownloadNotifications {
             .build()
     }
 
-    fun notificationId(taskId: Long): Int = 1_000 + (taskId % 1_000).toInt()
+    /**
+     * One notification per task. The id must be unique across live tasks: the old modulo made
+     * two tasks a thousand ids apart share a notification, so one replaced the other.
+     */
+    fun notificationId(taskId: Long): Int = (taskId and 0x7FFFFFFF).toInt()
 }

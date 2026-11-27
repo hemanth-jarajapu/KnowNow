@@ -6,6 +6,15 @@ import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * The status a publication row can carry. `READY` means the topic is on the device and
+ * readable; anything else means it is only a catalogue entry.
+ */
+object PublicationStatus {
+    const val NOT_DOWNLOADED = "NOT_DOWNLOADED"
+    const val READY = "READY"
+}
+
 @Entity(tableName = "releases")
 data class ReleaseEntity(
     @PrimaryKey val name: String,
@@ -27,8 +36,12 @@ data class PublicationEntity(
     val docCount: Int = 0,
     val totalBytes: Long = 0L,
     val downloadedAt: Long? = null,
-    val status: String = "NOT_DOWNLOADED",
-    /** Pages the last completed download could not fetch (retired, rate-limited, or offline). */
+    val status: String = PublicationStatus.NOT_DOWNLOADED,
+    /**
+     * Pages the last completed download could not fetch because of a temporary problem
+     * (rate limiting, a dropped connection, an empty file). Pages that upstream has retired
+     * with a 404 are not counted: they are gone, not missing.
+     */
     val missingPages: Int = 0,
     /** The topic disappeared from the upstream release index; the local copy is kept. */
     val removedUpstream: Boolean = false,
@@ -128,6 +141,9 @@ object DownloadState {
     const val FAILED = "FAILED"
     const val COMPLETED = "COMPLETED"
     const val CANCELLED = "CANCELLED"
+
+    /** Tasks that still hold a slot in the queue. A failed task does not. */
+    val busy = setOf(QUEUED, RUNNING, PAUSED)
 
     val active = setOf(QUEUED, RUNNING, PAUSED, FAILED)
 }

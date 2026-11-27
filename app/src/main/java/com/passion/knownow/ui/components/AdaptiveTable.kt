@@ -198,21 +198,21 @@ private fun PropertiesBody(model: TableModel, rows: List<List<String>>) {
     rows.forEachIndexed { index, row ->
         val label = row.firstOrNull().orEmpty()
         val value = row.getOrNull(1).orEmpty()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                InlineMarkdownText(
-                    markdown = label.ifBlank { "—" },
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                    color = if (label.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(LABEL_WEIGHT),
-                )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            InlineMarkdownText(
+                markdown = label.ifBlank { "—" },
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                color = if (label.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(LABEL_WEIGHT),
+            )
             Spacer(Modifier.width(10.dp))
             ExpandableCell(
                 markdown = value.ifBlank { "—" },
@@ -234,13 +234,13 @@ private fun PropertiesBody(model: TableModel, rows: List<List<String>>) {
 private fun ListBody(rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
     rows.forEachIndexed { index, row ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
             Text(
                 "•",
                 style = MaterialTheme.typography.bodyMedium,

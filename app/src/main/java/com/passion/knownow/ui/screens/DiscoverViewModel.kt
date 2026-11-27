@@ -8,7 +8,9 @@ import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.PublicationStatus
 import com.passion.knownow.data.db.ReleaseEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +81,8 @@ class DiscoverViewModel : ViewModel() {
     private val _input = MutableStateFlow(DiscoverInput())
     private var fetchJob: Job? = null
     private var previewJob: Job? = null
+    private var fetchToken = 0
+    private var previewToken = 0
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val publications = _input
@@ -177,13 +181,23 @@ class DiscoverViewModel : ViewModel() {
             it.copy(selectedRelease = name, loading = true, error = null, selection = emptySet(), selectionEnabled = false, detailId = null)
         }
         fetchJob?.cancel()
+        // Each fetch owns a token. A cancelled fetch must not write its error or its
+        // "finished loading" state over the release that is being loaded now.
+        val token = ++fetchToken
         fetchJob = viewModelScope.launch {
             try {
                 repository.fetchPublications(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, name)
+            } catch (e: CancellationException) {
+                // Switching releases cancels the previous fetch. That is not an error.
+                throw e
             } catch (e: Exception) {
-                _input.update { it.copy(error = e.message ?: "Couldn't load topics") }
+                if (token == fetchToken) {
+                    _input.update { it.copy(error = e.message ?: "Couldn't load topics") }
+                }
             } finally {
-                _input.update { it.copy(loading = false) }
+                if (token == fetchToken) {
+                    _input.update { it.copy(loading = false) }
+                }
             }
         }
     }
@@ -232,10 +246,13 @@ class DiscoverViewModel : ViewModel() {
 
     private fun loadPreview(pub: PublicationEntity) {
         previewJob?.cancel()
+        val token = ++previewToken
         previewJob = viewModelScope.launch {
             val preview = runCatching {
                 repository.previewIndex(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, pub.releaseName, pub.slug)
             }.getOrNull()
+            // A cancelled preview belongs to a topic the user has already moved on from.
+            if (token != previewToken) return@launch
             _input.update {
                 it.copy(
                     preview = preview,
@@ -281,7 +298,7 @@ class DiscoverViewModel : ViewModel() {
 
     /** Enqueues every topic in the selected release that is not already offline. */
     fun downloadAllInRelease() {
-        val pending = state.value.publications.filter { it.status != "READY" }
+        val pending = state.value.publications.filter { it.status != PublicationStatus.READY }
         if (pending.isEmpty()) return
         viewModelScope.launch {
             runCatching { downloads.enqueue(pending) }

@@ -13,13 +13,12 @@ import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.KnowNowDatabase
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.PublicationStatus
+import com.passion.knownow.data.db.deleteTopicRows
 import com.passion.knownow.data.network.HttpFetcher
 import com.passion.knownow.data.work.DownloadWorker
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -40,17 +39,23 @@ class DownloadRepository(
     private val mutex = Mutex()
     private val inFlight = mutableSetOf<Long>()
 
-    private val recovery = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    init {
-        // A process kill leaves the row in RUNNING, but WorkManager no longer has a job for
-        // it. Requeue it once so the queue self-heals instead of showing a permanent 0%.
-        recovery.launch {
-            runCatching {
-                db.downloadTaskDao().requeueRunning()
-                pump()
+    /**
+     * Requeues a task whose row still says RUNNING but whose WorkManager job is gone: a
+     * process kill leaves the row behind and the queue would otherwise stall at 0%.
+     *
+     * Only rows without a live job are touched. The sweep runs from the application start-up,
+     * never from the worker itself, so a running download cannot cancel its own job.
+     */
+    suspend fun recoverStuckTasks() {
+        runCatching {
+            db.downloadTaskDao().getRunning().forEach { task ->
+                val alive = workManager.getWorkInfosForUniqueWorkFlow(tag(task.id))
+                    .first()
+                    .any { !it.state.isFinished }
+                if (!alive) db.downloadTaskDao().requeueRunning(task.id)
             }
         }
+        pump()
     }
 
     suspend fun enqueue(publications: List<PublicationEntity>, refresh: Boolean = false) {
@@ -121,7 +126,9 @@ class DownloadRepository(
     /** Re-attempts pages that a completed download had to skip. */
     suspend fun retryMissing(publicationId: Long) {
         val task = db.downloadTaskDao().getForPublication(publicationId) ?: return
-        db.downloadTaskDao().resetForQueue(task.id)
+        // A refresh that failed leaves forceRefresh set, which would make this re-download
+        // every page instead of only the ones that are still missing.
+        db.downloadTaskDao().resetForMissingRetry(task.id)
         pump()
     }
 
@@ -130,16 +137,26 @@ class DownloadRepository(
         db.downloadTaskDao().setState(id, DownloadState.CANCELLED)
         mutex.withLock { inFlight.remove(id) }
         workManager.cancelUniqueWork(tag(id))
-        task?.let {
-            // Cancelling a refresh must not throw away the copy that is already readable. Only
-            // a topic that was never fully downloaded owns the files under its directory.
-            val publication = db.publicationDao().getById(it.publicationId)
-            if (publication?.status != "READY") {
-                deleteTopicFiles(File(context.filesDir, "docs/${it.releaseName}/${it.slug}"))
-            }
-        }
+        // Removing the row is what tells a worker that is still finishing that its result is
+        // no longer wanted: the worker re-reads the row before it commits.
         db.downloadTaskDao().delete(id)
+        task?.let { discardPartialTopic(it) }
         pump()
+    }
+
+    /**
+     * A cancelled download must not leave half a topic behind: the files are deleted, the page
+     * rows go with them and the publication stops claiming to be offline-ready.
+     */
+    private suspend fun discardPartialTopic(task: DownloadTaskEntity) {
+        val publication = db.publicationDao().getById(task.publicationId)
+        // Cancelling a refresh must not throw away the copy that is already readable. Only
+        // a topic that was never fully downloaded owns the files under its directory.
+        if (publication == null || publication.status != PublicationStatus.READY) {
+            db.deleteTopicRows(task.publicationId)
+            db.publicationDao().markNotDownloaded(task.publicationId)
+            deleteTopicFiles(File(context.filesDir, "docs/${task.releaseName}/${task.slug}"))
+        }
     }
 
     /** Cancels the task for a topic, if one exists. Used before deleting downloaded content. */
@@ -205,11 +222,8 @@ class DownloadRepository(
     private suspend fun cancelTask(task: DownloadTaskEntity) {
         db.downloadTaskDao().setState(task.id, DownloadState.CANCELLED)
         workManager.cancelUniqueWork(tag(task.id))
-        val publication = db.publicationDao().getById(task.publicationId)
-        if (publication?.status != "READY") {
-            deleteTopicFiles(File(context.filesDir, "docs/${task.releaseName}/${task.slug}"))
-        }
         db.downloadTaskDao().delete(task.id)
+        discardPartialTopic(task)
     }
 
     private suspend fun enqueueTask(task: DownloadTaskEntity, policy: ExistingWorkPolicy) {

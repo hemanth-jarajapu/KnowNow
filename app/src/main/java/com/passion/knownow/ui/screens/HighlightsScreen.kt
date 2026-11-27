@@ -41,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -269,7 +270,7 @@ private fun HighlightEditDialog(
     onSave: (String?, Int) -> Unit,
 ) {
     var note by remember(row.id) { mutableStateOf(row.note.orEmpty()) }
-    var color by remember(row.id) { mutableStateOf(row.color) }
+    var color by remember(row.id) { mutableIntStateOf(row.color) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit highlight") },

@@ -54,6 +54,18 @@
 > **Theme cleanup (v0.8.5):** the reader toolbar calls its style control “Theme”, and the
 > unreadable Vivid palette has been removed from both the reader and Settings.
 >
+> **Audit pass (v0.8.6):** a review of the whole app fixed real defects rather than adding
+> features. The reader's stored percentage and its scrollbar now come from the same
+> length-weighted maths and both reach 100%, and the position is restored from that same
+> weighting. The final reading position is written on an application scope so it survives the
+> reader closing, and a note is only cleared once it is really stored. Deleting a topic no
+> longer trips SQLite's 999-parameter limit on Android 8–11, a cancelled download leaves no
+> orphaned rows, and a download that was cancelled while it was running can no longer publish
+> itself as offline-ready. The floating download tray no longer covers the bottom dock, the
+> app recognises “no connection” as “not on Wi-Fi”, the topic tree is flattened so a
+> thousand-page topic stays lazy, searching a topic keeps its hierarchy, a failed refresh no
+> longer locks the topic, and the release list is never widened to non-documentation branches.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

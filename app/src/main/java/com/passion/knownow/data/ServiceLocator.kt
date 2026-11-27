@@ -13,6 +13,9 @@ import com.passion.knownow.data.repository.DocRepository
 import com.passion.knownow.data.repository.DownloadRepository
 import com.passion.knownow.data.repository.SearchRepository
 import com.passion.knownow.data.repository.StudyRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.ConnectionPool
@@ -31,6 +34,13 @@ object ServiceLocator {
 
     @Volatile
     var githubToken: String? = null
+
+    /**
+     * Work that has to survive the screen that asked for it: saving a reading position when
+     * the reader is closed, storing a note the user just wrote. A ViewModel scope is cancelled
+     * the moment the back stack entry is destroyed, which would drop the final write.
+     */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: KnowNowDatabase by lazy {
         Room.databaseBuilder(appContext, KnowNowDatabase::class.java, "knownow.db")

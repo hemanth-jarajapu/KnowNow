@@ -27,6 +27,13 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
         db.publicationDao().observeById(publicationId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /**
+     * The pages of this topic, cleaned up for display.
+     *
+     * Searching keeps the hierarchy intact: the pages that match are shown together with the
+     * sections above them. Filtering the list down to the matches alone left every match
+     * without a parent, which flattened the tree and showed raw file names as headings.
+     */
     val documents: StateFlow<List<DocumentEntity>> =
         combine(db.documentDao().observeForPublication(publicationId), query) { docs, q ->
             val cleaned = docs.map { doc ->
@@ -38,15 +45,32 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
             if (q.isBlank()) {
                 cleaned
             } else {
-                cleaned.filter { doc ->
+                val byPath = cleaned.associateBy { it.relativePath }
+                val matched = cleaned.filter { doc ->
                     doc.title.contains(q, ignoreCase = true) ||
                         doc.relativePath.contains(q, ignoreCase = true) ||
                         doc.description?.contains(q, ignoreCase = true) == true
+                }.mapTo(mutableSetOf()) { it.relativePath }
+                val ancestors = mutableSetOf<String>()
+                matched.forEach { path ->
+                    var parent = byPath[path]?.parentPath
+                    while (!parent.isNullOrBlank() && ancestors.add(parent)) {
+                        parent = byPath[parent]?.parentPath
+                    }
                 }
+                cleaned.filter { it.relativePath in matched || it.relativePath in ancestors }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val searchQuery: StateFlow<String> = query.asStateFlow()
+
+    /** Set when an action failed, so the screen can say so instead of looking unchanged. */
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun clearError() {
+        _error.value = null
+    }
 
     val tasks: StateFlow<List<DownloadTaskEntity>> =
         ServiceLocator.downloadRepository.tasks
@@ -59,12 +83,14 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
     fun refresh(pub: PublicationEntity) {
         viewModelScope.launch {
             runCatching { ServiceLocator.downloadRepository.refresh(pub) }
+                .onFailure { _error.value = it.message ?: "Couldn't refresh this topic" }
         }
     }
 
     fun retryMissing(pub: PublicationEntity) {
         viewModelScope.launch {
             runCatching { ServiceLocator.downloadRepository.retryMissing(pub.id) }
+                .onFailure { _error.value = it.message ?: "Couldn't retry the missing pages" }
         }
     }
 
@@ -76,7 +102,11 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
                 ServiceLocator.downloadRepository.cancelForPublication(pub.id)
                 ServiceLocator.docRepository.deletePublication(pub)
             }
-            if (result.isSuccess) onDeleted()
+            if (result.isSuccess) {
+                onDeleted()
+            } else {
+                _error.value = result.exceptionOrNull()?.message ?: "Couldn't delete this topic"
+            }
         }
     }
 

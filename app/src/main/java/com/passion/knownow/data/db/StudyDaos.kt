@@ -24,6 +24,10 @@ interface BookmarkDao {
     @Query("DELETE FROM bookmarks WHERE documentId IN (:ids)")
     suspend fun deleteByDocumentIds(ids: List<Long>)
 
+    /** Removes the bookmarks of a whole topic without binding one parameter per page. */
+    @Query("DELETE FROM bookmarks WHERE documentId IN (SELECT id FROM documents WHERE publicationId = :publicationId)")
+    suspend fun deleteByPublication(publicationId: Long)
+
     @Query("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE documentId = :id)")
     fun isBookmarked(id: Long): Flow<Boolean>
 }
@@ -69,6 +73,19 @@ interface NoteDao {
     @Query("UPDATE notes SET isOrphaned = 1 WHERE documentId = :documentId")
     suspend fun markOrphaned(documentId: Long)
 
+    /** One statement for a whole topic instead of one update per page. */
+    @Query(
+        """
+        UPDATE notes SET isOrphaned = 1
+        WHERE documentId IN (SELECT id FROM documents WHERE publicationId = :publicationId)
+        """
+    )
+    suspend fun markOrphanedByPublication(publicationId: Long)
+
+    /** Same, for a specific set of pages. The ids are passed in batches. */
+    @Query("UPDATE notes SET isOrphaned = 1 WHERE documentId IN (:documentIds)")
+    suspend fun markOrphanedByDocumentIds(documentIds: List<Long>)
+
     @Query("UPDATE notes SET isOrphaned = 0, documentId = :newDocumentId WHERE id = :noteId")
     suspend fun reattach(noteId: Long, newDocumentId: Long)
 }
@@ -83,6 +100,10 @@ interface ReadingProgressDao {
 
     @Query("DELETE FROM reading_progress WHERE documentId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    /** Removes the reading positions of a whole topic without binding one parameter per page. */
+    @Query("DELETE FROM reading_progress WHERE documentId IN (SELECT id FROM documents WHERE publicationId = :publicationId)")
+    suspend fun deleteByPublication(publicationId: Long)
 
     @Query("DELETE FROM reading_progress")
     suspend fun clear()

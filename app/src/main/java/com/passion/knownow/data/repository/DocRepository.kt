@@ -5,13 +5,16 @@ import com.passion.knownow.core.parsing.TopicIndexParser
 import com.passion.knownow.core.parsing.TopicPreview
 import com.passion.knownow.data.db.KnowNowDatabase
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.PublicationStatus
 import com.passion.knownow.data.db.ReleaseEntity
+import com.passion.knownow.data.db.deleteTopicRows
 import com.passion.knownow.data.network.GitHubApi
 import com.passion.knownow.data.network.RawApi
 import com.passion.knownow.data.network.parseBranches
 import com.passion.knownow.data.network.parseDefaultBranch
 import com.passion.knownow.data.network.parseReleaseCatalogue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -29,8 +32,12 @@ class DocRepository(
 
         val branches = mutableListOf<com.passion.knownow.data.network.BranchDto>()
         var page = 1
-        while (true) {
-            val batch = parseBranches(api.branchesRaw(owner, repo, perPage = 100, page = page))
+        while (page <= MAX_BRANCH_PAGES) {
+            // A malformed page must not abort the whole sync, and a server that ignores the
+            // page parameter must not keep the loop running forever.
+            val batch = runCatching {
+                parseBranches(api.branchesRaw(owner, repo, perPage = 100, page = page))
+            }.getOrDefault(emptyList())
             branches += batch
             if (batch.size < 100) break
             page++
@@ -45,10 +52,14 @@ class DocRepository(
                 .getOrNull()
         }
         val familyBranches = catalogue?.families?.mapTo(mutableSetOf()) { it.branch }
-        val visible = if (familyBranches.isNullOrEmpty()) {
-            branches
-        } else {
+        val visible = if (!familyBranches.isNullOrEmpty()) {
             branches.filter { it.name in familyBranches }
+        } else {
+            // The catalogue could not be read. Listing every branch would put release-note and
+            // working branches in front of the user, so keep the releases that are already
+            // known rather than replacing a good list with a polluted one.
+            val known = db.releaseDao().observeAll().first().map { it.name }.toSet()
+            branches.filter { it.name in known }
         }
         val latestBranch = catalogue?.latestBranch ?: defaultBranch
 
@@ -73,22 +84,14 @@ class DocRepository(
     }
 
     suspend fun deletePublication(pub: PublicationEntity) {
-        val docs = db.documentDao().getAllForPublication(pub.id)
         // Notes survive as detached study material; bookmarks and progress belong to a page
         // that no longer exists. One transaction keeps the database consistent if anything
         // fails midway.
         db.withTransaction {
-            docs.forEach { db.noteDao().markOrphaned(it.id) }
-            if (docs.isNotEmpty()) {
-                val ids = docs.map { it.id }
-                db.bookmarkDao().deleteByDocumentIds(ids)
-                db.readingProgressDao().deleteByIds(ids)
-                db.documentFtsDao().deleteByIds(ids)
-            }
             db.downloadTaskDao().getForPublication(pub.id)?.let { db.downloadTaskDao().delete(it.id) }
-            db.documentDao().deleteForPublication(pub.id)
-            db.publicationDao().delete(pub.id)
         }
+        db.deleteTopicRows(pub.id)
+        db.publicationDao().delete(pub.id)
         // The pages live under one topic directory; deleting it after the rows are gone avoids
         // leaving documents that point at files deleted by a failed transaction.
         runCatching { File(filesDir, "docs/${pub.releaseName}/${pub.slug}").deleteRecursively() }
@@ -117,7 +120,7 @@ class DocRepository(
             }.getOrDefault(emptySet())
             val existing = dao.getForRelease(release)
             existing.filter {
-                it.slug !in parsed.keys && it.status != "READY" && it.id !in activeIds
+                it.slug !in parsed.keys && it.status != PublicationStatus.READY && it.id !in activeIds
             }.forEach { deletePublication(it) }
             // Downloaded topics survive an upstream removal, but the catalogue marks them so
             // Discover/Storage can explain why they are no longer refreshed.
@@ -167,5 +170,8 @@ class DocRepository(
     private companion object {
         /** A publication's outline changes at most with a release, so a day is plenty. */
         const val PREVIEW_TTL_MS = 24 * 60 * 60 * 1000L
+
+        /** The upstream repository has a handful of branches; this is a safety net. */
+        const val MAX_BRANCH_PAGES = 20
     }
 }

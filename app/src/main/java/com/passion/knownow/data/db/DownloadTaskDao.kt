@@ -35,9 +35,27 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET state = 'QUEUED', error = NULL, attempts = 0, skipped = 0, skippedPaths = NULL, updatedAt = :at WHERE id = :id")
     suspend fun resetForQueue(id: Long, at: Long = System.currentTimeMillis())
 
+    /**
+     * Requeues only the pages that are still missing. It also clears `forceRefresh`, which a
+     * failed refresh leaves set: without that, retrying the missing pages would download the
+     * whole topic again.
+     */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET state = 'QUEUED', error = NULL, attempts = 0, skipped = 0, skippedPaths = NULL,
+            forceRefresh = 0, updatedAt = :at
+        WHERE id = :id
+        """
+    )
+    suspend fun resetForMissingRetry(id: Long, at: Long = System.currentTimeMillis())
+
     /** After a process death a task can be stuck in RUNNING with no WorkManager job. */
-    @Query("UPDATE download_tasks SET state = 'QUEUED', updatedAt = :at WHERE state = 'RUNNING'")
-    suspend fun requeueRunning(at: Long = System.currentTimeMillis())
+    @Query("SELECT * FROM download_tasks WHERE state = 'RUNNING' ORDER BY createdAt ASC")
+    suspend fun getRunning(): List<DownloadTaskEntity>
+
+    @Query("UPDATE download_tasks SET state = 'QUEUED', updatedAt = :at WHERE id = :id AND state = 'RUNNING'")
+    suspend fun requeueRunning(id: Long, at: Long = System.currentTimeMillis())
 
     @Query("UPDATE download_tasks SET state = 'QUEUED', completed = 0, total = 0, bytes = 0, error = NULL, attempts = 0, forceRefresh = 1, skipped = 0, skippedPaths = NULL, updatedAt = :at WHERE id = :id")
     suspend fun resetForRefresh(id: Long, at: Long = System.currentTimeMillis())

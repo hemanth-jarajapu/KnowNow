@@ -52,7 +52,7 @@ interface PublicationDao {
         count: Int,
         bytes: Long,
         missingPages: Int = 0,
-        status: String = "READY",
+        status: String = PublicationStatus.READY,
     )
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -63,6 +63,19 @@ interface PublicationDao {
 
     @Query("UPDATE publications SET removedUpstream = :removed WHERE id = :id")
     suspend fun setRemovedUpstream(id: Long, removed: Boolean)
+
+    /**
+     * Puts a topic back to "not downloaded". Used when a download is cancelled: the pages are
+     * gone, so the publication must not keep claiming to be offline-ready.
+     */
+    @Query(
+        """
+        UPDATE publications
+        SET status = 'NOT_DOWNLOADED', downloadedAt = 0, docCount = 0, totalBytes = 0, missingPages = 0
+        WHERE id = :id
+        """
+    )
+    suspend fun markNotDownloaded(id: Long)
 
     @Query("DELETE FROM publications WHERE id = :id")
     suspend fun delete(id: Long)
@@ -146,7 +159,19 @@ interface DocumentDao {
     @Query("DELETE FROM documents WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("SELECT * FROM documents WHERE id NOT IN (SELECT rowid FROM document_fts) LIMIT :limit")
+    /**
+     * A LEFT JOIN instead of `NOT IN (SELECT ...)`: the subquery form is re-evaluated for every
+     * candidate row, which turns a library of a few thousand pages into millions of
+     * comparisons each time the indexer asks for work.
+     */
+    @Query(
+        """
+        SELECT d.* FROM documents d
+        LEFT JOIN document_fts f ON f.rowid = d.id
+        WHERE f.rowid IS NULL
+        LIMIT :limit
+        """
+    )
     suspend fun getUnindexed(limit: Int): List<DocumentEntity>
 }
 
@@ -157,6 +182,10 @@ interface DocumentFtsDao {
 
     @Query("DELETE FROM document_fts WHERE rowid IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    /** Removes the search rows of a whole topic without binding one parameter per page. */
+    @Query("DELETE FROM document_fts WHERE rowid IN (SELECT id FROM documents WHERE publicationId = :publicationId)")
+    suspend fun deleteByPublication(publicationId: Long)
 
     @Query("DELETE FROM document_fts")
     suspend fun clear()

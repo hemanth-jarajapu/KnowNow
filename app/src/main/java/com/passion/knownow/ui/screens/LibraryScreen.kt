@@ -23,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -49,10 +47,6 @@ import com.passion.knownow.ui.components.ContinueReadingCard
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.SectionHeader
 import com.passion.knownow.ui.components.relativeTime
-import com.passion.knownow.ui.theme.Mint
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Home. One entry point per intent:

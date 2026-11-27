@@ -1,12 +1,12 @@
 package com.passion.knownow.ui.screens
 
-import android.net.ConnectivityManager
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
+import com.passion.knownow.data.network.ConnectivityMonitor
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -39,11 +39,14 @@ class DownloadsViewModel : ViewModel() {
     val state: StateFlow<DownloadsUiState> = combine(
         repo.tasks,
         ServiceLocator.dataStore.data.map { it[meteredKey] == "true" },
-    ) { tasks, allowMetered ->
+        // The connection can change while the queue is idle, so the state has to follow it
+        // rather than being recalculated only when a download starts.
+        ConnectivityMonitor.unmetered(ServiceLocator.context),
+    ) { tasks, allowMetered, unmetered ->
         DownloadsUiState(
             tasks = tasks,
             allowMeteredDownloads = allowMetered,
-            onWifi = isOnWifi(),
+            onWifi = unmetered,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
 
@@ -55,9 +58,4 @@ class DownloadsViewModel : ViewModel() {
     fun resumeAll() = viewModelScope.launch { repo.resumeAll() }
     fun cancelAll() = viewModelScope.launch { repo.cancelAll() }
     fun clearFinished() = viewModelScope.launch { repo.clearFinished() }
-
-    private fun isOnWifi(): Boolean = runCatching {
-        val manager = ServiceLocator.context.getSystemService(ConnectivityManager::class.java)
-        manager != null && !manager.isActiveNetworkMetered
-    }.getOrDefault(false)
 }

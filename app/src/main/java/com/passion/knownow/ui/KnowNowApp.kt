@@ -1,6 +1,7 @@
 package com.passion.knownow.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -53,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.passion.knownow.ui.components.AppBackground
 import com.passion.knownow.ui.navigation.KnowNowNavigation
 import com.passion.knownow.ui.navigation.Routes
 import com.passion.knownow.ui.navigation.navigateToTab
@@ -66,6 +66,9 @@ private data class TopLevelDestination(
     val label: String,
     val icon: ImageVector,
 )
+
+/** Room for the floating download tray plus its margin above the navigation bar. */
+private val TRAY_SPACE = 76.dp
 
 private val topLevelDestinations = listOf(
     TopLevelDestination(Routes.DISCOVER, "Discover", Icons.Filled.Explore),
@@ -169,10 +172,23 @@ private fun AppShell() {
                         .fillMaxSize()
                         .then(if (showChrome) Modifier.statusBarsPadding() else Modifier)
                 ) {
-                    KnowNowNavigation(navController = navController)
-
                     val showTray = showChrome && downloadState.active.isNotEmpty() &&
                         route != Routes.DOWNLOADS
+                    // The tray floats over the page. Its height is reserved so it cannot cover
+                    // the bottom dock, which holds the release picker, the filter and the
+                    // overflow menu — the controls the user needs most while a download runs.
+                    val traySpace by animateDpAsState(
+                        targetValue = if (showTray) TRAY_SPACE else 0.dp,
+                        label = "tray-space",
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(bottom = traySpace)
+                    ) {
+                        KnowNowNavigation(navController = navController)
+                    }
+
                     DownloadTrayHost(
                         visible = showTray,
                         fraction = downloadState.fraction,

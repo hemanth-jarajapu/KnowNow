@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,27 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.PublicationEntity
-import com.passion.knownow.ui.theme.Mint
-import com.passion.knownow.ui.theme.Violet
+import com.passion.knownow.data.db.PublicationStatus
 import java.util.Locale
-
-@Composable
-fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        scheme.primaryContainer.copy(alpha = 0.35f),
-                        scheme.background,
-                        scheme.background,
-                    )
-                )
-            )
-            .fillMaxWidth(),
-    ) { content() }
-}
 
 @Composable
 fun SectionHeader(
@@ -90,44 +70,6 @@ fun SectionHeader(
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel) }
         }
-    }
-}
-
-@Composable
-fun StatPill(
-    label: String,
-    value: String,
-    color: Color = MaterialTheme.colorScheme.primary,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = color.copy(alpha = 0.12f),
-        contentColor = color,
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-fun ProgressRing(progress: Float, size: Int = 44, stroke: Int = 5, color: Color = Violet) {
-    Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            progress = { progress.coerceIn(0f, 1f) },
-            modifier = Modifier.size(size.dp),
-            strokeWidth = stroke.dp,
-            color = color,
-            trackColor = color.copy(alpha = 0.15f),
-        )
-        Text(
-            "${(progress.coerceIn(0f, 1f) * 100).toInt()}",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-        )
     }
 }
 
@@ -232,7 +174,7 @@ fun TopicCard(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val ready = publication.status == "READY"
+    val ready = publication.status == PublicationStatus.READY
     Card(
         modifier = modifier
             .fillMaxWidth()

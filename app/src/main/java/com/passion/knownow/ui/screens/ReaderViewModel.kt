@@ -26,9 +26,9 @@ import java.io.File
 data class ReaderUiState(
     val document: DocumentEntity? = null,
     val sections: List<DocSection> = emptyList(),
-    val plainText: String = "",
     val slug: String? = null,
     val publicationTitle: String? = null,
+    val releaseName: String = "",
     val publicationDocuments: List<DocumentEntity> = emptyList(),
     val previousId: Long? = null,
     val nextId: Long? = null,
@@ -56,31 +56,38 @@ class ReaderViewModel : ViewModel() {
         resolver.resolve(uri, state.value.slug, state.value.document?.relativePath)
 
     fun setBookmarked(documentId: Long, bookmarked: Boolean) {
-        viewModelScope.launch { runCatching { study.setBookmarked(documentId, bookmarked) } }
+        // Written on the application scope: the reader can be closed while the write is still
+        // queued, and a bookmark the user just set must not be lost.
+        ServiceLocator.appScope.launch { runCatching { study.setBookmarked(documentId, bookmarked) } }
     }
 
     fun saveProgress(documentId: Long, percent: Float) {
-        viewModelScope.launch { runCatching { study.saveProgress(documentId, percent) } }
+        // The final position is written when the reader leaves the screen, which is exactly
+        // when the ViewModel scope is about to be cancelled. The application scope outlives it.
+        ServiceLocator.appScope.launch { runCatching { study.saveProgress(documentId, percent) } }
     }
 
     fun saveNote(
         existing: NoteEntity?,
         document: DocumentEntity,
         publicationTitle: String,
+        releaseName: String,
         title: String,
         content: String,
         tags: String,
         onSaved: () -> Unit = {},
+        onFailed: () -> Unit = {},
     ) {
-        viewModelScope.launch {
-            runCatching {
+        ServiceLocator.appScope.launch {
+            val ok = runCatching {
                 study.upsertNote(
                     NoteEntity(
                         id = existing?.id ?: 0L,
                         documentId = document.id,
                         title = title,
                         publicationId = document.publicationId,
-                        releaseName = existing?.releaseName.orEmpty(),
+                        releaseName = existing?.releaseName?.takeIf { it.isNotBlank() }
+                            ?: releaseName,
                         documentTitleSnapshot = document.title,
                         publicationTitleSnapshot = publicationTitle,
                         canonicalUrl = document.canonicalUrl,
@@ -90,23 +97,26 @@ class ReaderViewModel : ViewModel() {
                         updatedAt = System.currentTimeMillis(),
                     )
                 )
+            }.isSuccess
+            // The draft is only cleared once the note is really stored.
+            withContext(Dispatchers.Main) {
+                if (ok) onSaved() else onFailed()
             }
-            onSaved()
         }
     }
 
     fun deleteNote(noteId: Long) {
-        viewModelScope.launch { runCatching { study.deleteNote(noteId) } }
+        ServiceLocator.appScope.launch { runCatching { study.deleteNote(noteId) } }
     }
 
     fun saveHighlight(documentId: Long, text: String, sectionIndex: Int?) {
-        viewModelScope.launch {
+        ServiceLocator.appScope.launch {
             runCatching { study.saveHighlight(documentId, text, sectionIndex) }
         }
     }
 
     fun deleteHighlight(highlight: com.passion.knownow.data.db.HighlightEntity) {
-        viewModelScope.launch { runCatching { study.deleteHighlight(highlight.id) } }
+        ServiceLocator.appScope.launch { runCatching { study.deleteHighlight(highlight.id) } }
     }
 
     /** TTS text is produced only when the reader asks for it, not on every page open. */
@@ -158,6 +168,7 @@ class ReaderViewModel : ViewModel() {
                 document = doc,
                 slug = slug,
                 publicationTitle = publication?.title,
+                releaseName = publication?.releaseName.orEmpty(),
                 publicationDocuments = siblings,
                 previousId = previousId,
                 nextId = nextId,
@@ -184,6 +195,7 @@ class ReaderViewModel : ViewModel() {
             sections = sections,
             slug = slug,
             publicationTitle = publication?.title,
+            releaseName = publication?.releaseName.orEmpty(),
             publicationDocuments = siblings,
             previousId = previousId,
             nextId = nextId,

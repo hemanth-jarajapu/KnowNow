@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,7 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.PublicationEntity
-import com.passion.knownow.ui.components.AppBackground
+import com.passion.knownow.data.db.PublicationStatus
 import com.passion.knownow.ui.components.BottomDock
 import com.passion.knownow.ui.components.BottomDockActiveFilter
 import com.passion.knownow.ui.components.EmptyState
@@ -96,10 +97,17 @@ fun TopicScreen(
     val publication by vm.publication.collectAsStateWithLifecycle()
     val documents by vm.documents.collectAsStateWithLifecycle()
     val query by vm.searchQuery.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
     val tasks by vm.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
-    val activeTask = tasks.firstOrNull {
+    // A failed task must not lock the topic: the user still has to be able to refresh it or
+    // retry the pages that are missing.
+    val busyTask = tasks.firstOrNull {
         it.publicationId == publicationId &&
-            it.state in com.passion.knownow.data.db.DownloadState.active
+            it.state in com.passion.knownow.data.db.DownloadState.busy
+    }
+    val failedTask = tasks.firstOrNull {
+        it.publicationId == publicationId &&
+            it.state == com.passion.knownow.data.db.DownloadState.FAILED
     }
     var confirmDelete by remember { mutableStateOf(false) }
     val titlesByPath = remember(documents) { documents.associateBy { it.relativePath } }
@@ -108,16 +116,27 @@ fun TopicScreen(
     }
     val tree = remember(sections) { buildTopicTree(sections) }
     val expandablePaths = remember(tree) { tree.expandablePaths() }
-    var expandedNodes by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var expandedNodes by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+    // The tree opens itself once. Keying it on the document count made it re-open after the
+    // user had collapsed everything.
+    var expandedOnce by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tree, documents.size) {
-        if (expandedNodes.isEmpty() && tree.roots.isNotEmpty()) {
+        if (!expandedOnce && tree.roots.isNotEmpty()) {
             expandedNodes = if (documents.size <= 150) {
                 expandablePaths
             } else {
                 tree.roots.filter { it.children.isNotEmpty() }
                     .mapTo(mutableSetOf()) { it.page.relativePath }
             }
+            expandedOnce = true
         }
+    }
+
+    // The tree is flattened into the rows that are actually on screen. Composing every
+    // descendant of every root at once meant a topic with a thousand pages built a thousand
+    // cards in a single frame.
+    val visibleNodes = remember(tree, expandedNodes) {
+        tree.visibleNodes(expandedNodes)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -149,7 +168,7 @@ fun TopicScreen(
             TopicBottomBar(
                 query = query,
                 onQueryChange = vm::setQuery,
-                canRefresh = publication?.status == "READY" && activeTask == null,
+                canRefresh = publication?.status == PublicationStatus.READY && busyTask == null,
                 onRefresh = { publication?.let(vm::refresh) },
                 canDelete = publication != null,
                 onDelete = { confirmDelete = true },
@@ -168,10 +187,31 @@ fun TopicScreen(
                     TopicSummaryCard(
                         publication = publication,
                         documentCount = documents.size,
-                        canRetryMissing = activeTask == null,
+                        canRetryMissing = busyTask == null,
                         onRetryMissing = { publication?.let(vm::retryMissing) },
                     )
-                    activeTask?.takeIf {
+                    failedTask?.let { task ->
+                        Text(
+                            "The last refresh failed${task.error?.let { ": $it" } ?: ""}.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = { publication?.let(vm::refresh) }) {
+                            Text("Try again")
+                        }
+                    }
+                    error?.let { message ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = vm::clearError) { Text("Dismiss") }
+                        }
+                    }
+                    busyTask?.takeIf {
                         it.state == com.passion.knownow.data.db.DownloadState.RUNNING ||
                             it.state == com.passion.knownow.data.db.DownloadState.QUEUED
                     }?.let { task ->
@@ -203,11 +243,25 @@ fun TopicScreen(
                     )
                 }
             } else {
-                tree.roots.forEach { node ->
-                    item(key = "node-${node.page.id}") {
+                items(visibleNodes, key = { "node-${it.page.id}" }) { node ->
+                    TopicNodeCard(
+                        node = node,
+                        expanded = node.page.relativePath in expandedNodes,
+                        onOpenDocument = onOpenDocument,
+                        onToggle = { path ->
+                            expandedNodes = if (path in expandedNodes) {
+                                expandedNodes - path
+                            } else {
+                                expandedNodes + path
+                            }
+                        },
+                    )
+                }
+                tree.orphanGroups.forEachIndexed { index, nodes ->
+                    items(nodes, key = { "orphan-$index-${it.page.id}" }) { node ->
                         TopicNodeCard(
                             node = node,
-                            expandedNodes = expandedNodes,
+                            expanded = node.page.relativePath in expandedNodes,
                             onOpenDocument = onOpenDocument,
                             onToggle = { path ->
                                 expandedNodes = if (path in expandedNodes) {
@@ -216,22 +270,6 @@ fun TopicScreen(
                                     expandedNodes + path
                                 }
                             },
-                        )
-                    }
-                }
-                tree.orphanSections.forEach { section ->
-                    item(key = "section-${section.key}") {
-                        TopicSectionCard(
-                            section = section,
-                            expanded = section.key in expandedNodes,
-                            onToggle = {
-                                expandedNodes = if (section.key in expandedNodes) {
-                                    expandedNodes - section.key
-                                } else {
-                                    expandedNodes + section.key
-                                }
-                            },
-                            onOpenDocument = onOpenDocument,
                         )
                     }
                 }
@@ -372,7 +410,7 @@ private fun TopicSummaryCard(
     onRetryMissing: () -> Unit,
 ) {
     val release = publication?.releaseName?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
-    val ready = publication?.status == "READY"
+    val ready = publication?.status == PublicationStatus.READY
     val count = publication?.docCount?.takeIf { it > 0 } ?: documentCount
     val bytes = publication?.totalBytes ?: 0L
     val missing = publication?.missingPages ?: 0
@@ -471,159 +509,6 @@ private fun TopicSummaryCard(
     }
 }
 
-@Composable
-private fun TopicSectionCard(
-    section: TopicSection,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    onOpenDocument: (Long) -> Unit,
-) {
-    val isRoot = section.depth == 0
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = (section.depth * 12).dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isRoot) {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        ),
-        border = if (isRoot) {
-            null
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-        },
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .width(3.dp)
-                        .height(18.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = if (isRoot) 0.9f else 0.45f)
-                        ),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    section.title,
-                    style = if (isRoot) {
-                        MaterialTheme.typography.titleMedium
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                ) {
-                    Text(
-                        "${section.pages.size} ${if (section.pages.size == 1) "page" else "pages"}",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Collapse section" else "Expand section",
-                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                    )
-                    section.pages.forEachIndexed { index, doc ->
-                        DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
-                        if (index != section.pages.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 14.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.Article,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = doc.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = listOfNotNull(
-                doc.readingTimeMinutes?.takeIf { it > 0 }?.let { "$it min read" },
-                doc.topicType?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 private data class TopicNode(
     val page: DocumentEntity,
@@ -633,7 +518,11 @@ private data class TopicNode(
 
 private data class TopicTree(
     val roots: List<TopicNode>,
-    val orphanSections: List<TopicSection>,
+    /**
+     * Sections whose parent page is not part of the topic. They are shown as their own group,
+     * but their own children are still merged into their card.
+     */
+    val orphanGroups: List<List<TopicNode>>,
 )
 
 private fun TopicTree.expandablePaths(): Set<String> {
@@ -646,6 +535,25 @@ private fun TopicTree.expandablePaths(): Set<String> {
         }
     }
     return walk(roots)
+}
+
+/**
+ * The rows that are on screen: every root, plus the children of the sections the user has
+ * opened. Flattening the tree keeps the list lazy, so a topic with a thousand pages only
+ * builds the cards that are visible.
+ */
+private fun TopicTree.visibleNodes(expanded: Set<String>): List<TopicNode> {
+    val out = mutableListOf<TopicNode>()
+    fun walk(nodes: List<TopicNode>) {
+        nodes.forEach { node ->
+            out += node
+            if (node.children.isNotEmpty() && node.page.relativePath in expanded) {
+                walk(node.children)
+            }
+        }
+    }
+    walk(roots)
+    return out
 }
 
 /**
@@ -668,19 +576,30 @@ private fun buildTopicTree(sections: List<TopicSection>): TopicTree {
     }
 
     val roots = nodesFor("", 0)
-    val orphans = sections.filter { it.key.isNotBlank() && it.key !in consumed }
-    return TopicTree(roots = roots, orphanSections = orphans)
+    // A section whose parent page was never downloaded has no place in the tree, but its own
+    // pages still belong in cards: a page and its same-named child section are one card here
+    // too, instead of the page and its section being listed twice.
+    val orphanSections = sections.filter { it.key.isNotBlank() && it.key !in consumed }
+    val orphanGroups = orphanSections.map { section ->
+        consumed += section.key
+        section.pages.map { page ->
+            val childSection = byKey[page.relativePath]
+                ?.takeIf { it.key != section.key && it.pages.isNotEmpty() }
+            val children = childSection?.let { nodesFor(it.key, 1) }.orEmpty()
+            TopicNode(page = page, depth = 1, children = children)
+        }
+    }
+    return TopicTree(roots = roots, orphanGroups = orphanGroups)
 }
 
 @Composable
 private fun TopicNodeCard(
     node: TopicNode,
-    expandedNodes: Set<String>,
+    expanded: Boolean,
     onOpenDocument: (Long) -> Unit,
     onToggle: (String) -> Unit,
 ) {
     val hasChildren = node.children.isNotEmpty()
-    val expanded = node.page.relativePath in expandedNodes
     val nested = node.depth > 0
 
     Card(
@@ -780,25 +699,6 @@ private fun TopicNodeCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 10.dp),
                     )
-                }
-            }
-            AnimatedVisibility(
-                visible = expanded && hasChildren,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    node.children.forEach { child ->
-                        TopicNodeCard(
-                            node = child,
-                            expandedNodes = expandedNodes,
-                            onOpenDocument = onOpenDocument,
-                            onToggle = onToggle,
-                        )
-                    }
                 }
             }
         }

@@ -114,9 +114,11 @@ fun OfflineScreen(
 ) {
     val vm = androidx.lifecycle.viewmodel.compose.viewModel<OfflineViewModel>()
     val state by vm.state.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var selectedRelease by remember { mutableStateOf<String?>(null) }
-    var collapsedReleases by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Saved across rotation and across opening a topic: losing the release filter every time
+    // the user peeked at a page was maddening.
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedRelease by rememberSaveable { mutableStateOf<String?>(null) }
+    var collapsedReleases by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
 
     val releaseOptions = remember(state.releases, state.topics) {
         val order = (state.releases.map { it.name } + state.topics.map { it.releaseName }).distinct()
@@ -158,6 +160,9 @@ fun OfflineScreen(
                 ?: release.replaceFirstChar { it.uppercase() }
             ReleaseGroup(release, display, topics)
         }
+    }
+    val releaseTopicCount = remember(state.topics) {
+        { release: String -> state.topics.count { it.releaseName == release } }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -240,7 +245,18 @@ fun OfflineScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        "${group.topics.size} ${if (group.topics.size == 1) "topic" else "topics"}",
+                                        // The release picker counts every topic in the
+                                        // release, the header counts the ones left after
+                                        // the search. Showing both keeps them from
+                                        // contradicting each other.
+                                        releaseTopicCount(group.name).let { total ->
+                                            if (total == group.topics.size) {
+                                                "${group.topics.size} " +
+                                                    "${if (group.topics.size == 1) "topic" else "topics"}"
+                                            } else {
+                                                "${group.topics.size} of $total topics"
+                                            }
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -292,7 +308,9 @@ private fun LibraryBottomBar(
 
     LaunchedEffect(filterOpen) {
         if (filterOpen) {
-            focusRequester.requestFocus()
+            // The field may not be attached yet when the dock appears, and asking for focus
+            // on an unattached requester throws.
+            runCatching { focusRequester.requestFocus() }
         } else {
             keyboard?.hide()
         }
