@@ -80,7 +80,12 @@ fun KnowNowApp() {
     val dynamicColor by settings.dynamicColor.collectAsStateWithLifecycle()
 
     KnowNowTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
-        AppShell()
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            AppShell()
+        }
     }
 }
 
@@ -96,10 +101,6 @@ private fun AppShell() {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 840.dp
-
-        if (showChrome) {
-            AppBackground(Modifier.fillMaxSize()) {}
-        }
 
         Scaffold(
             containerColor = Color.Transparent,

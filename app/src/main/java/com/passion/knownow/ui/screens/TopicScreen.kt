@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -82,15 +83,18 @@ fun TopicScreen(
     }
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(documents.size) {
-        if (documents.size > 300 && collapsedGroups.isEmpty()) {
-            collapsedGroups = documents.map { it.parentPath.orEmpty() }.toSet()
+    val titlesByPath = remember(documents) { documents.associateBy { it.relativePath } }
+    val sections = remember(documents, titlesByPath) {
+        buildTopicSections(documents, titlesByPath)
+    }
+    var expandedSections by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(sections) {
+        if (expandedSections.isEmpty() && sections.isNotEmpty()) {
+            expandedSections = if (documents.size <= 150) sections.mapTo(mutableSetOf()) { it.key } else emptySet()
         }
     }
 
     Box(Modifier.fillMaxSize()) {
-    AppBackground(Modifier.fillMaxSize()) {}
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -254,58 +258,52 @@ fun TopicScreen(
                     )
                 }
             } else {
-                val titlesByPath = documents.associateBy { it.relativePath }
-                val groupCounts = documents.groupingBy { it.parentPath.orEmpty() }.eachCount()
-                itemsIndexed(documents, key = { _, doc -> doc.id }) { index, doc ->
-                    val groupKey = doc.parentPath.orEmpty()
-                    val previous = documents.getOrNull(index - 1)
-                    if (index == 0 || previous?.parentPath != doc.parentPath) {
-                        val parent = doc.parentPath
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { path ->
-                                titlesByPath[path]?.title
-                                    ?: path.substringBeforeLast('.').replace('-', ' ')
-                            }
-                        if (parent != null) {
-                            val collapsed = groupKey in collapsedGroups
-                            val rotation by animateFloatAsState(if (collapsed) 0f else 180f, label = "group-chevron")
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        collapsedGroups = if (collapsed) {
-                                            collapsedGroups - groupKey
-                                        } else {
-                                            collapsedGroups + groupKey
-                                        }
+                sections.forEach { section ->
+                    val expanded = section.key in expandedSections
+                    item(key = "section-${section.key}") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    expandedSections = if (expanded) {
+                                        expandedSections - section.key
+                                    } else {
+                                        expandedSections + section.key
                                     }
-                                    .padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    parent,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${groupCounts[groupKey] ?: 0} pages",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Icon(
-                                    Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = if (collapsed) "Expand section" else "Collapse section",
-                                    modifier = Modifier.rotate(rotation),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                                }
+                                .padding(
+                                    start = 4.dp + (section.depth * 12).dp,
+                                    end = 8.dp,
+                                    top = 10.dp,
+                                    bottom = 6.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                section.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${section.pages.size} ${if (section.pages.size == 1) "page" else "pages"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = if (expanded) "Collapse section" else "Expand section",
+                                modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
-                    if (groupKey.isBlank() || groupKey !in collapsedGroups) {
-                        DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
+                    if (expanded) {
+                        items(section.pages, key = { it.id }) { doc ->
+                            DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
+                        }
                     }
                 }
             }
@@ -383,5 +381,49 @@ private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private data class TopicSection(
+    val key: String,
+    val title: String,
+    val depth: Int,
+    val pages: List<DocumentEntity>,
+)
+
+/**
+ * Groups pages by their actual parent page, once. Older builds displayed a new header every
+ * time the parent path changed, so a section could claim "11 pages" and show only the first
+ * contiguous run. Aggregating by parent path keeps the count and the expanded rows in sync.
+ */
+private fun buildTopicSections(
+    documents: List<DocumentEntity>,
+    titlesByPath: Map<String, DocumentEntity>,
+): List<TopicSection> {
+    val grouped = LinkedHashMap<String, MutableList<DocumentEntity>>()
+    documents.forEach { doc ->
+        grouped.getOrPut(doc.parentPath.orEmpty()) { mutableListOf() }.add(doc)
+    }
+    val depthCache = HashMap<String, Int>()
+    fun depth(path: String, guard: Int = 0): Int {
+        if (path.isBlank() || guard > 8) return 0
+        depthCache[path]?.let { return it }
+        val parent = titlesByPath[path]?.parentPath.orEmpty()
+        val value = (depth(parent, guard + 1) + 1).coerceAtMost(3)
+        depthCache[path] = value
+        return value
+    }
+    return grouped.map { (key, pages) ->
+        val title = if (key.isBlank()) {
+            "Overview"
+        } else {
+            titlesByPath[key]?.title ?: key.substringBeforeLast('.').replace('-', ' ')
+        }
+        TopicSection(
+            key = key,
+            title = title,
+            depth = depth(key),
+            pages = pages,
+        )
     }
 }

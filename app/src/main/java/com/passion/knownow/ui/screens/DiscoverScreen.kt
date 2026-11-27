@@ -43,6 +43,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -110,30 +114,24 @@ fun DiscoverScreen(
         }
 
         val selectedRelease = state.releases.firstOrNull { it.name == state.selectedRelease }
-        Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-            OutlinedButton(
-                onClick = { releaseMenu = true },
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                    Text(
-                        selectedRelease?.displayName ?: "Choose a release",
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (selectedRelease?.isLatest == true) {
-                        Text(
-                            "Latest release",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(
+        ExposedDropdownMenuBox(
+            expanded = releaseMenu,
+            onExpandedChange = { releaseMenu = !releaseMenu },
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        ) {
+            OutlinedTextField(
+                value = selectedRelease?.displayName ?: "Choose a release",
+                onValueChange = {},
+                readOnly = true,
+                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+                label = { Text("Release") },
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = releaseMenu)
+                },
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+            )
+            ExposedDropdownMenu(
                 expanded = releaseMenu,
                 onDismissRequest = { releaseMenu = false },
             ) {

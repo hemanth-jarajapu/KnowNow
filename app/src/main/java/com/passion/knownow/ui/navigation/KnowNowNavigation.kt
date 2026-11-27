@@ -10,15 +10,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import android.provider.Settings
-import com.passion.knownow.ui.components.SwipeBackHost
 import com.passion.knownow.ui.screens.AboutScreen
 import com.passion.knownow.ui.screens.BookmarksScreen
 import com.passion.knownow.ui.screens.DiscoverScreen
@@ -62,18 +61,7 @@ private const val NAV_ANIM_DURATION = 300
 
 @Composable
 fun KnowNowNavigation(navController: NavHostController = rememberNavController()) {
-    val entry by navController.currentBackStackEntryAsState()
-    val route = entry?.destination?.route
-    val canSwipeBack = entry != null &&
-        route !in Routes.topLevel &&
-        navController.previousBackStackEntry != null
     val context = LocalContext.current
-    // On gesture navigation the system already animates back; the custom drag would repeat it.
-    val gestureNavigation = remember {
-        runCatching {
-            Settings.Secure.getInt(context.contentResolver, "navigation_mode", 0) == 2
-        }.getOrDefault(false)
-    }
     val reduceMotion = remember {
         runCatching {
             Settings.Global.getFloat(
@@ -86,31 +74,41 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
     val navDuration = if (reduceMotion) 0 else NAV_ANIM_DURATION
     val shortDuration = if (reduceMotion) 0 else 200
 
-    SwipeBackHost(enabled = canSwipeBack && !gestureNavigation, onBack = { navController.popBackStack() }) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.HOME,
-            enterTransition = {
-                fadeIn(tween(navDuration)) +
-                    slideInHorizontally(tween(navDuration)) { it / 5 } +
-                    scaleIn(tween(navDuration), initialScale = 0.97f)
-            },
-            exitTransition = {
-                fadeOut(tween(shortDuration)) +
-                    slideOutHorizontally(tween(navDuration)) { -it / 10 } +
-                    scaleOut(tween(navDuration), targetScale = 0.98f)
-            },
-            popEnterTransition = {
-                fadeIn(tween(if (reduceMotion) 0 else 220)) +
-                    slideInHorizontally(tween(navDuration)) { -it / 7 } +
-                    scaleIn(tween(navDuration), initialScale = 0.96f)
-            },
-            popExitTransition = {
-                fadeOut(tween(navDuration)) +
-                    slideOutHorizontally(tween(navDuration)) { it } +
-                    scaleOut(tween(navDuration), targetScale = 0.92f)
-            },
-        ) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+        enterTransition = {
+            fadeIn(tween(navDuration)) +
+                slideInHorizontally(tween(navDuration)) { it / 4 } +
+                scaleIn(tween(navDuration), initialScale = 0.98f)
+        },
+        exitTransition = {
+            fadeOut(tween(shortDuration)) +
+                slideOutHorizontally(tween(navDuration)) { -it / 8 } +
+                scaleOut(tween(navDuration), targetScale = 0.98f)
+        },
+        // Back is driven by the system predictive-back gesture in Navigation Compose.
+        // The outgoing page slides right and shrinks while the previous page expands
+        // from slightly smaller to fill the screen as the gesture completes.
+        popEnterTransition = {
+            fadeIn(tween(if (reduceMotion) 0 else 220)) +
+                slideInHorizontally(tween(navDuration)) { -it / 6 } +
+                scaleIn(
+                    animationSpec = tween(navDuration),
+                    initialScale = 0.92f,
+                    transformOrigin = TransformOrigin(0f, 0.5f),
+                )
+        },
+        popExitTransition = {
+            fadeOut(tween(navDuration)) +
+                slideOutHorizontally(tween(navDuration)) { it } +
+                scaleOut(
+                    animationSpec = tween(navDuration),
+                    targetScale = 0.9f,
+                    transformOrigin = TransformOrigin(1f, 0.5f),
+                )
+        },
+    ) {
             composable(Routes.HOME) {
                 LibraryScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
@@ -129,7 +127,6 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
             }
             composable(Routes.LIBRARY) {
                 OfflineScreen(
-                    onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
                     onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
                 )
@@ -202,7 +199,6 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                 AboutScreen(onBackClick = { navController.popBackStack() })
             }
         }
-    }
 }
 
 fun NavHostController.navigateToTab(route: String) {

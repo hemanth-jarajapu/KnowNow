@@ -12,6 +12,11 @@
 > Settings/You, feature-specific empty states, clean list rows without alphabet avatars,
 > adaptive table spacing/collapsing and a reader overflow menu with reduced-motion-aware navigation.
 >
+> **Library/back polish (v0.6.1):** Library groups topics by release and uses standard exposed
+> dropdowns for release/topic selection, topic cards open the topic page directly, topic sections
+> aggregate pages correctly, status bar is transparent/edge-to-edge, and back navigation uses
+> predictive-back shrink/expand transitions.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
