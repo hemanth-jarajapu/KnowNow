@@ -420,7 +420,7 @@ fun ReaderScreen(
                                 section.title?.toAnchorSlug() == wanted
                             }
                             if (index >= 0) {
-                                runCatching { listState.animateScrollToItem(index + 1) }
+                                listState.requestScrollToItem(index + 1)
                             }
                         }
                         is DocLinkTarget.External -> openExternally(context, target.url)
@@ -1060,7 +1060,14 @@ fun ReaderScreen(
                             Surface(
                                 onClick = {
                                     showToc = false
-                                    scope.launch { runCatching { listState.animateScrollToItem(index + 1) } }
+                                    scope.launch {
+                                        // Let the sheet leave composition before moving the
+                                        // reader; a jump requested while it is still laid out
+                                        // is often discarded by the next measure pass.
+                                        withFrameNanos { }
+                                        withFrameNanos { }
+                                        runCatching { listState.scrollToItem(index + 1) }
+                                    }
                                 },
                                 color = if (index == currentSection) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
@@ -1141,7 +1148,11 @@ fun ReaderScreen(
                                 Surface(
                                     onClick = {
                                         showSearch = false
-                                        scope.launch { runCatching { listState.animateScrollToItem(index + 1) } }
+                                        scope.launch {
+                                            withFrameNanos { }
+                                            withFrameNanos { }
+                                            runCatching { listState.scrollToItem(index + 1) }
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
