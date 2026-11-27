@@ -47,6 +47,10 @@
 > **Contents jump fix (v0.8.3):** contents and search results schedule their reader jump before
 > dismissing the sheet, so the first click lands reliably.
 >
+> **Retired pages and chrome taps (v0.8.4):** permanently retired upstream pages no longer count
+> as missing after a refresh, and taps on the reader bars or selection toolbar no longer toggle
+> the chrome.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

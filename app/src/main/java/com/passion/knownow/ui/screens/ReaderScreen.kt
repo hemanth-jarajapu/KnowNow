@@ -727,7 +727,11 @@ fun ReaderScreen(
                     exit = fadeOut() + slideOutVertically { -it },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    Surface(color = palette.background, contentColor = palette.text) {
+                    Surface(
+                        modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
+                        color = palette.background,
+                        contentColor = palette.text,
+                    ) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -755,6 +759,7 @@ fun ReaderScreen(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
                     Surface(
+                        modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
                         color = palette.background,
                         contentColor = palette.text,
                         shadowElevation = 8.dp,
@@ -882,6 +887,7 @@ fun ReaderScreen(
                         .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 92.dp),
                 ) {
                     Surface(
+                        modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
                         shape = RoundedCornerShape(22.dp),
                         color = palette.surface,
                         contentColor = palette.text,

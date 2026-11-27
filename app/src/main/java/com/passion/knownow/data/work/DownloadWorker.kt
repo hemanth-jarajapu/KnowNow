@@ -127,6 +127,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         val completed = AtomicInteger(0)
         val bytes = AtomicLong(0L)
         val skipped = AtomicInteger(0)
+        val retired = AtomicInteger(0)
         val skippedPaths = Collections.synchronizedList(mutableListOf<String>())
         // Pages whose refresh failed but whose previous copy is still readable. They stay in
         // the topic instead of being deleted because of a transient network failure.
@@ -175,6 +176,11 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                                 target.length() > 0L
                             if (keepsOldCopy) {
                                 retained.add(relative)
+                            } else if (fetched.permanent) {
+                                // The index still lists this page but upstream returns 404/410.
+                                // It is retired, not a page the user failed to download.
+                                retired.incrementAndGet()
+                                runCatching { if (target.exists()) target.delete() }
                             } else {
                                 noteSkip(relative)
                                 runCatching { if (target.exists()) target.delete() }
@@ -298,7 +304,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                 // 404/410 and most 4xx are permanent; auth and rate-limit responses deserve
                 // retries so a token blip does not silently hollow out the topic.
                 if (e.code in 400..499 && e.code != 401 && e.code != 403 && e.code != 408 && e.code != 429) {
-                    return PageFetch(-1L, "HTTP ${e.code}")
+                    return PageFetch(-1L, "HTTP ${e.code}", permanent = true)
                 }
                 if (++attempt >= DOC_ATTEMPTS) return PageFetch(-1L, "HTTP ${e.code}")
             } catch (e: IOException) {
@@ -367,7 +373,11 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         return md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
-    private data class PageFetch(val bytes: Long, val failure: String? = null)
+    private data class PageFetch(
+        val bytes: Long,
+        val failure: String? = null,
+        val permanent: Boolean = false,
+    )
 
     private class PauseSignal(val completed: Int, val total: Int) : Exception("Paused")
 
