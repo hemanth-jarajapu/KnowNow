@@ -42,12 +42,13 @@ interface PublicationDao {
     @Query("SELECT * FROM publications WHERE slug = :slug ORDER BY downloadedAt DESC LIMIT 1")
     suspend fun getBySlug(slug: String): PublicationEntity?
 
-    @Query("UPDATE publications SET status = :status, downloadedAt = :at, docCount = :count, totalBytes = :bytes WHERE id = :id")
+    @Query("UPDATE publications SET status = :status, downloadedAt = :at, docCount = :count, totalBytes = :bytes, missingPages = :missingPages WHERE id = :id")
     suspend fun markReady(
         id: Long,
         at: Long,
         count: Int,
         bytes: Long,
+        missingPages: Int = 0,
         status: String = "READY",
     )
 
@@ -56,6 +57,9 @@ interface PublicationDao {
 
     @Query("UPDATE publications SET title = :title WHERE releaseName = :releaseName AND slug = :slug")
     suspend fun updateTitle(releaseName: String, slug: String, title: String)
+
+    @Query("UPDATE publications SET removedUpstream = :removed WHERE id = :id")
+    suspend fun setRemovedUpstream(id: Long, removed: Boolean)
 
     @Query("DELETE FROM publications WHERE id = :id")
     suspend fun delete(id: Long)
@@ -131,7 +135,7 @@ interface DocumentDao {
     fun observeAll(): Flow<List<DocumentEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(items: List<DocumentEntity>)
+    suspend fun upsertAll(items: List<DocumentEntity>): List<Long>
 
     @Query("DELETE FROM documents WHERE publicationId = :publicationId")
     suspend fun deleteForPublication(publicationId: Long)

@@ -37,7 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,8 +73,8 @@ private val topLevelDestinations = listOf(
 @Composable
 fun KnowNowApp() {
     val settings: SettingsViewModel = viewModel()
-    val themeMode by settings.themeMode.collectAsState()
-    val dynamicColor by settings.dynamicColor.collectAsState()
+    val themeMode by settings.themeMode.collectAsStateWithLifecycle()
+    val dynamicColor by settings.dynamicColor.collectAsStateWithLifecycle()
 
     KnowNowTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
         AppShell()
@@ -89,7 +89,7 @@ private fun AppShell() {
     val showChrome = route == null || route in Routes.topLevel
 
     val downloads: DownloadsViewModel = viewModel()
-    val downloadState by downloads.state.collectAsState()
+    val downloadState by downloads.state.collectAsStateWithLifecycle()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 840.dp

@@ -1,4 +1,4 @@
-﻿package com.passion.knownow.ui.screens
+package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,11 +32,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +47,15 @@ import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.OfflineDocRow
 import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.ui.components.EmptyState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
 data class OfflineUiState(
@@ -60,15 +64,39 @@ data class OfflineUiState(
     val loading: Boolean = true,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class OfflineViewModel : ViewModel() {
     private val db = ServiceLocator.database
+    private val query = MutableStateFlow("")
+    private val filter = MutableStateFlow<Long?>(null)
+
+    val searchQuery: StateFlow<String> = query.asStateFlow()
+    val topicFilter: StateFlow<Long?> = filter.asStateFlow()
+
+    private val docs = combine(query.debounce(150), filter) { q, topicId -> q to topicId }
+        .flatMapLatest { (q, topicId) ->
+            db.libraryDao().observeOfflineDocs(escapeLike(q), topicId)
+        }
 
     val state: StateFlow<OfflineUiState> = combine(
         db.publicationDao().observeDownloaded(),
-        db.libraryDao().observeOfflineDocs(),
+        docs,
     ) { topics, docs ->
         OfflineUiState(topics = topics, docs = docs, loading = false)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OfflineUiState())
+
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
+    fun setTopicFilter(id: Long?) {
+        filter.value = id
+    }
+
+    private fun escapeLike(value: String): String = value
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
 }
 
 /**
@@ -82,17 +110,14 @@ fun OfflineScreen(
     onDiscover: () -> Unit,
 ) {
     val vm = androidx.lifecycle.viewmodel.compose.viewModel<OfflineViewModel>()
-    val state by vm.state.collectAsState()
-    var query by remember { mutableStateOf("") }
-    var topicFilter by remember { mutableStateOf<Long?>(null) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val query by vm.searchQuery.collectAsStateWithLifecycle()
+    val topicFilter by vm.topicFilter.collectAsStateWithLifecycle()
 
     val effectiveFilter = topicFilter?.takeIf { id -> state.topics.any { it.id == id } }
-    val filtered = remember(state.docs, query, effectiveFilter) {
-        state.docs.filter { doc ->
-            (effectiveFilter == null || doc.topicId == effectiveFilter) &&
-                (query.isBlank() ||
-                    doc.title.contains(query, ignoreCase = true) ||
-                    doc.description?.contains(query, ignoreCase = true) == true)
+    LaunchedEffect(state.topics, topicFilter) {
+        if (topicFilter != null && state.topics.none { it.id == topicFilter }) {
+            vm.setTopicFilter(null)
         }
     }
 
@@ -109,7 +134,7 @@ fun OfflineScreen(
                     if (state.docs.isEmpty()) {
                         "Nothing downloaded yet"
                     } else {
-                        "${com.passion.knownow.ui.components.formatCount(state.docs.size)} pages · ${state.topics.size} " +
+                        "${com.passion.knownow.ui.components.formatCount(state.topics.sumOf { it.docCount })} pages · ${state.topics.size} " +
                             (if (state.topics.size == 1) "topic" else "topics") +
                             " available without a connection"
                     },
@@ -138,13 +163,13 @@ fun OfflineScreen(
             item {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = vm::setQuery,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     placeholder = { Text("Find a page you've downloaded") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
+                            IconButton(onClick = { vm.setQuery("") }) {
                                 Icon(Icons.Filled.Close, contentDescription = "Clear")
                             }
                         }
@@ -163,7 +188,7 @@ fun OfflineScreen(
                         item {
                             FilterChip(
                                 selected = effectiveFilter == null,
-                                onClick = { topicFilter = null },
+                                onClick = { vm.setTopicFilter(null) },
                                 label = { Text("All topics") },
                             )
                         }
@@ -171,7 +196,7 @@ fun OfflineScreen(
                             FilterChip(
                                 selected = effectiveFilter == topic.id,
                                 onClick = {
-                                    topicFilter = if (topicFilter == topic.id) null else topic.id
+                                    vm.setTopicFilter(if (topicFilter == topic.id) null else topic.id)
                                 },
                                 label = {
                                     Text(
@@ -186,7 +211,7 @@ fun OfflineScreen(
                 }
             }
 
-            if (filtered.isEmpty()) {
+            if (state.docs.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -197,7 +222,7 @@ fun OfflineScreen(
                     }
                 }
             } else {
-                val grouped = filtered.groupBy { it.topicId }
+                val grouped = state.docs.groupBy { it.topicId }
                 grouped.forEach { (topicId, docs) ->
                     val topicTitle = docs.first().topicTitle
                     item(key = "header-$topicId") {

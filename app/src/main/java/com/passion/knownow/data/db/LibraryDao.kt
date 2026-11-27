@@ -64,6 +64,9 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM documents")
     fun observeDocumentCount(): Flow<Int>
 
+    @Query("SELECT progressPercent FROM reading_progress WHERE documentId = :documentId")
+    fun observeProgress(documentId: Long): Flow<Float?>
+
     @Query("SELECT COUNT(*) FROM publications WHERE status = 'READY'")
     fun observePublicationCount(): Flow<Int>
 
@@ -100,10 +103,16 @@ interface LibraryDao {
         INNER JOIN publications pub ON pub.id = d.publicationId
         LEFT JOIN reading_progress r ON r.documentId = d.id
         WHERE pub.status = 'READY'
+          AND (:topicId IS NULL OR pub.id = :topicId)
+          AND (
+              :q = '' OR
+              d.title LIKE '%' || :q || '%' ESCAPE '\' OR
+              IFNULL(d.description, '') LIKE '%' || :q || '%' ESCAPE '\'
+          )
         ORDER BY pub.title ASC, d.sortOrder ASC
         """
     )
-    fun observeOfflineDocs(): Flow<List<OfflineDocRow>>
+    fun observeOfflineDocs(q: String = "", topicId: Long? = null): Flow<List<OfflineDocRow>>
 
     @Query("SELECT COUNT(*) FROM documents d INNER JOIN publications pub ON pub.id = d.publicationId WHERE pub.status = 'READY'")
     fun observeOfflineDocCount(): Flow<Int>
@@ -116,10 +125,10 @@ interface LibraryDao {
                NULL AS snippet
         FROM documents d
         INNER JOIN publications pub ON pub.id = d.publicationId
-        WHERE d.title LIKE '%' || :q || '%'
-           OR IFNULL(d.description, '') LIKE '%' || :q || '%'
-           OR d.relativePath LIKE '%' || :q || '%'
-        ORDER BY CASE WHEN d.title LIKE :q || '%' THEN 0 ELSE 1 END, d.title ASC
+        WHERE d.title LIKE '%' || :q || '%' ESCAPE '\'
+           OR IFNULL(d.description, '') LIKE '%' || :q || '%' ESCAPE '\'
+           OR d.relativePath LIKE '%' || :q || '%' ESCAPE '\'
+        ORDER BY CASE WHEN d.title LIKE :q || '%' ESCAPE '\' THEN 0 ELSE 1 END, d.title ASC
         LIMIT 100
         """
     )
@@ -139,9 +148,15 @@ interface LibraryDao {
         INNER JOIN documents d ON d.id = document_fts.rowid
         INNER JOIN publications pub ON pub.id = d.publicationId
         WHERE document_fts MATCH :q
-        ORDER BY d.title ASC
+        ORDER BY
+            CASE
+                WHEN instr(lower(d.title), lower(:term)) > 0 THEN 0
+                WHEN instr(lower(IFNULL(d.description, '')), lower(:term)) > 0 THEN 1
+                ELSE 2
+            END,
+            d.title ASC
         LIMIT 100
         """
     )
-    fun searchFts(q: String): Flow<List<SearchRow>>
+    fun searchFts(q: String, term: String): Flow<List<SearchRow>>
 }

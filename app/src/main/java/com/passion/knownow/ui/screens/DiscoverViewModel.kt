@@ -3,6 +3,7 @@ package com.passion.knownow.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.passion.knownow.core.parsing.TopicPreview
+import com.passion.knownow.data.DocsSourceConfig
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.DownloadTaskEntity
@@ -144,7 +145,7 @@ class DiscoverViewModel : ViewModel() {
                 val known = _input.value.hints
                 pubs.filter { it.id !in known }.take(PREFETCH_LIMIT).forEach { pub ->
                     val preview = runCatching {
-                        repository.previewIndex(OWNER, REPO, pub.releaseName, pub.slug)
+                        repository.previewIndex(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, pub.releaseName, pub.slug)
                     }.getOrNull()
                     val hint = TopicHint(preview?.summary, preview?.pageCount ?: 0)
                     _input.update { it.copy(hints = it.hints + (pub.id to hint)) }
@@ -157,7 +158,7 @@ class DiscoverViewModel : ViewModel() {
         viewModelScope.launch {
             _input.update { it.copy(syncing = true, error = null) }
             try {
-                repository.syncReleases(OWNER, REPO)
+                repository.syncReleases(DocsSourceConfig.OWNER, DocsSourceConfig.REPO)
             } catch (e: Exception) {
                 _input.update { it.copy(error = e.message ?: "Couldn't reach GitHub") }
             } finally {
@@ -175,7 +176,7 @@ class DiscoverViewModel : ViewModel() {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             try {
-                repository.fetchPublications(OWNER, REPO, name)
+                repository.fetchPublications(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, name)
             } catch (e: Exception) {
                 _input.update { it.copy(error = e.message ?: "Couldn't load topics") }
             } finally {
@@ -226,7 +227,7 @@ class DiscoverViewModel : ViewModel() {
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
             val preview = runCatching {
-                repository.previewIndex(OWNER, REPO, pub.releaseName, pub.slug)
+                repository.previewIndex(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, pub.releaseName, pub.slug)
             }.getOrNull()
             _input.update {
                 it.copy(
@@ -294,8 +295,6 @@ class DiscoverViewModel : ViewModel() {
     }
 
     companion object {
-        private const val OWNER = "ServiceNow"
-        private const val REPO = "ServiceNowDocs"
         private const val RELEASE_TTL_MS = 6 * 60 * 60 * 1000L
         private const val PREFETCH_LIMIT = 5
     }

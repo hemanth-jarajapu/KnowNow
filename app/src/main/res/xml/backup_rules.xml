@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- The GitHub token is Keystore-encrypted and must not travel in a backup. -->
+    <exclude domain="file" path="datastore/knownow_settings.preferences_pb" />
+    <!-- Downloaded pages are reproducible and can be very large. -->
+    <exclude domain="file" path="docs/" />
+</full-backup-content>

@@ -8,26 +8,26 @@
     <!-- Spine: a chunky rounded stroke, reads as the K stem and a book edge. -->
     <path
         android:pathData="M39,33 L39,75"
-        android:strokeColor="#F7E9D7"
+        android:strokeColor="#F7F0FF"
         android:strokeWidth="10"
         android:strokeLineCap="round" />
 
     <!-- Upper leaf. -->
     <path
         android:pathData="M39,55 L65,32"
-        android:strokeColor="#F7E9D7"
+        android:strokeColor="#F7F0FF"
         android:strokeWidth="10"
         android:strokeLineCap="round" />
 
     <!-- Lower leaf, warm amber to keep the mark expressive without going purple. -->
     <path
         android:pathData="M39,55 L67,76"
-        android:strokeColor="#E5A265"
+        android:strokeColor="#FFB4A8"
         android:strokeWidth="10"
         android:strokeLineCap="round" />
 
     <!-- Spark: knowledge landing "now". -->
     <path
-        android:fillColor="#E5A265"
+        android:fillColor="#FFB4A8"
         android:pathData="M76,44 L78.6,50.4 L85,53 L78.6,55.6 L76,62 L73.4,55.6 L67,53 L73.4,50.4 Z" />
 </vector>

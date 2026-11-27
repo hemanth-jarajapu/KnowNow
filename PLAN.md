@@ -1,5 +1,17 @@
 # KnowNow — Android App Plan
 
+> **Implementation status (v0.5.0):** Phases 0–6 of the review are implemented:
+> reliable download queue with foreground progress and missing-page tracking, upstream-removal
+> protection and storage management, encrypted token and backup exclusions, study/search
+> repositories, reader prev/next + topic contents + in-page search, relevance-oriented search,
+> orphan-note reattachment, highlight editing, version catalog, CI, narrower R8 rules and
+> exported Room schemas. Remaining ideas are listed at the end of this file.
+>
+> **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
+> full string externalization, and a custom WorkerFactory/AppContainer if the dependency graph
+> grows beyond the current manual composition root.
+
+
 ## 0. Feasibility verdict
 
 **Yes, this is feasible.** The ServiceNowDocs repository is a public, static, markdown-only

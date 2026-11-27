@@ -11,11 +11,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
 
 data class SearchUiState(
@@ -27,30 +27,31 @@ data class SearchUiState(
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel : ViewModel() {
-    private val dao = ServiceLocator.database.libraryDao()
+    private val repository = ServiceLocator.searchRepository
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
+    private val _searching = MutableStateFlow(false)
 
     private val results = _query
         .debounce(180)
         .flatMapLatest { q ->
             if (q.isBlank()) {
+                _searching.value = false
                 flowOf(emptyList())
             } else {
-                // FTS is the good path, but the index is built in the background after an
-                // upgrade. Merging the cheap title scan keeps search useful while it fills.
-                combine(
-                    dao.searchFts(q.toFtsQuery()).catch { emit(emptyList()) },
-                    dao.searchDocs(q),
-                ) { fts, plain ->
-                    val seen = fts.mapTo(HashSet()) { it.id }
-                    fts + plain.filter { it.id !in seen }
-                }
+                _searching.value = true
+                repository.search(q, q.toFtsQuery())
+                    .onCompletion { _searching.value = false }
             }
         }
 
-    val state: StateFlow<SearchUiState> = combine(_query, results, dao.observeRecent()) { q, hits, recent ->
-        SearchUiState(query = q, results = hits, recent = recent, searching = false)
+    val state: StateFlow<SearchUiState> = combine(
+        _query,
+        results,
+        repository.observeRecent(),
+        _searching,
+    ) { q, hits, recent, searching ->
+        SearchUiState(query = q, results = hits, recent = recent, searching = searching)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     fun setQuery(value: String) {

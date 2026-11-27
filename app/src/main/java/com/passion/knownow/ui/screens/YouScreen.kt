@@ -17,19 +17,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import com.passion.knownow.ui.theme.Mint
 @Composable
 fun YouScreen(
     onOpenSettings: () -> Unit,
+    onOpenStorage: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenOffline: () -> Unit,
@@ -53,9 +55,9 @@ fun YouScreen(
     onOpenHighlights: () -> Unit,
 ) {
     val vm: LibraryViewModel = viewModel()
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val settings: SettingsViewModel = viewModel()
-    val token by settings.gitHubToken.collectAsState()
+    val token by settings.gitHubToken.collectAsStateWithLifecycle()
     val lastRead = state.recent.firstOrNull()
 
     LazyColumn(
@@ -141,7 +143,7 @@ fun YouScreen(
         }
         item {
             SettingsRow(
-                icon = Icons.Filled.StickyNote2,
+                icon = Icons.AutoMirrored.Filled.StickyNote2,
                 title = "Notes",
                 subtitle = if (state.noteCount == 0) "Jot down what matters" else "${state.noteCount} note${if (state.noteCount == 1) "" else "s"}",
                 onClick = onOpenNotes,
@@ -172,6 +174,14 @@ fun YouScreen(
                 title = "Downloads",
                 subtitle = "Queue, pause, resume, storage",
                 onClick = onOpenDownloads,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Filled.Storage,
+                title = "Storage",
+                subtitle = "Delete topics, clear caches, free space",
+                onClick = onOpenStorage,
             )
         }
         item {

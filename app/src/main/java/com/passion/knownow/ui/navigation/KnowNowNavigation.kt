@@ -9,12 +9,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import android.provider.Settings
 import com.passion.knownow.ui.components.SwipeBackHost
 import com.passion.knownow.ui.screens.AboutScreen
 import com.passion.knownow.ui.screens.BookmarksScreen
@@ -27,6 +30,7 @@ import com.passion.knownow.ui.screens.OfflineScreen
 import com.passion.knownow.ui.screens.ReaderScreen
 import com.passion.knownow.ui.screens.SearchScreen
 import com.passion.knownow.ui.screens.SettingsScreen
+import com.passion.knownow.ui.screens.StorageScreen
 import com.passion.knownow.ui.screens.TopicScreen
 import com.passion.knownow.ui.screens.YouScreen
 
@@ -39,6 +43,7 @@ object Routes {
     const val DOWNLOADS = "downloads"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val STORAGE = "storage"
     const val NOTES = "notes"
     const val BOOKMARKS = "bookmarks"
     const val HIGHLIGHTS = "highlights"
@@ -62,8 +67,15 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
     val canSwipeBack = entry != null &&
         route !in Routes.topLevel &&
         navController.previousBackStackEntry != null
+    val context = LocalContext.current
+    // On gesture navigation the system already animates back; the custom drag would repeat it.
+    val gestureNavigation = remember {
+        runCatching {
+            Settings.Secure.getInt(context.contentResolver, "navigation_mode", 0) == 2
+        }.getOrDefault(false)
+    }
 
-    SwipeBackHost(enabled = canSwipeBack, onBack = { navController.popBackStack() }) {
+    SwipeBackHost(enabled = canSwipeBack && !gestureNavigation, onBack = { navController.popBackStack() }) {
         NavHost(
             navController = navController,
             startDestination = Routes.LIBRARY,
@@ -116,6 +128,7 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
             composable(Routes.YOU) {
                 YouScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenStorage = { navController.navigate(Routes.STORAGE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenOffline = { navController.navigate(Routes.OFFLINE) },
@@ -152,6 +165,12 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(onBackClick = { navController.popBackStack() })
+            }
+            composable(Routes.STORAGE) {
+                StorageScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
+                )
             }
             composable(Routes.NOTES) {
                 NotesScreen(

@@ -7,6 +7,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.passion.knownow.data.DocsSourceConfig
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
@@ -110,6 +111,20 @@ class DownloadRepository(
         pump()
     }
 
+    /** Re-runs a task without touching files that already downloaded successfully. */
+    suspend fun retry(id: Long) {
+        db.downloadTaskDao().getById(id) ?: return
+        db.downloadTaskDao().resetForQueue(id)
+        pump()
+    }
+
+    /** Re-attempts pages that a completed download had to skip. */
+    suspend fun retryMissing(publicationId: Long) {
+        val task = db.downloadTaskDao().getForPublication(publicationId) ?: return
+        db.downloadTaskDao().resetForQueue(task.id)
+        pump()
+    }
+
     suspend fun cancel(id: Long) {
         val task = db.downloadTaskDao().getById(id)
         db.downloadTaskDao().setState(id, DownloadState.CANCELLED)
@@ -125,6 +140,12 @@ class DownloadRepository(
         }
         db.downloadTaskDao().delete(id)
         pump()
+    }
+
+    /** Cancels the task for a topic, if one exists. Used before deleting downloaded content. */
+    suspend fun cancelForPublication(publicationId: Long) {
+        val task = db.downloadTaskDao().getForPublication(publicationId) ?: return
+        cancel(task.id)
     }
 
     suspend fun pauseAll() {
@@ -192,8 +213,8 @@ class DownloadRepository(
             .setInputData(
                 workDataOf(
                     DownloadWorker.KEY_TASK_ID to task.id,
-                    DownloadWorker.KEY_OWNER to OWNER,
-                    DownloadWorker.KEY_REPO to REPO,
+                    DownloadWorker.KEY_OWNER to DocsSourceConfig.OWNER,
+                    DownloadWorker.KEY_REPO to DocsSourceConfig.REPO,
                     DownloadWorker.KEY_RELEASE to task.releaseName,
                     DownloadWorker.KEY_PUBLICATION_ID to task.publicationId,
                     DownloadWorker.KEY_SLUG to task.slug,
@@ -211,8 +232,6 @@ class DownloadRepository(
     }
 
     companion object {
-        const val OWNER = "ServiceNow"
-        const val REPO = "ServiceNowDocs"
         private const val MAX_CONCURRENT = 3
         fun tag(id: Long) = "download_task_$id"
     }

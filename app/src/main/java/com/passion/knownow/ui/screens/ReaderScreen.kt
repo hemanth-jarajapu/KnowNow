@@ -1,4 +1,4 @@
-﻿package com.passion.knownow.ui.screens
+package com.passion.knownow.ui.screens
 
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -77,7 +78,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +105,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
@@ -115,11 +116,7 @@ import com.passion.knownow.core.rendering.HtmlTableParser
 import com.passion.knownow.core.rendering.MarkdownTextExtractor
 import com.passion.knownow.core.rendering.Segment
 import com.passion.knownow.data.ServiceLocator
-import com.passion.knownow.data.db.BookmarkEntity
-import com.passion.knownow.data.db.HighlightEntity
 import com.passion.knownow.data.db.NoteEntity
-import com.passion.knownow.data.db.ReadingProgressEntity
-import com.passion.knownow.data.repository.DocLinkResolver
 import com.passion.knownow.data.repository.DocLinkTarget
 import com.passion.knownow.ui.components.AdaptiveTable
 import com.passion.knownow.ui.components.ReaderCodeBlock
@@ -144,20 +141,19 @@ fun ReaderScreen(
     val settings: SettingsViewModel = viewModel()
     LaunchedEffect(documentId) { vm.load(documentId) }
 
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val doc = state.document
     val sections = state.sections
-    val globalReaderTheme by settings.readerTheme.collectAsState()
-    val docOverride by settings.readerThemeOverrideFlow(documentId).collectAsState(initial = null)
+    val globalReaderTheme by settings.readerTheme.collectAsStateWithLifecycle()
+    val docOverride by settings.readerThemeOverrideFlow(documentId).collectAsStateWithLifecycle(initialValue = null)
     val readerTheme = docOverride ?: globalReaderTheme
-    val fontScale by settings.fontScale.collectAsState()
-    val appThemeMode by settings.themeMode.collectAsState()
+    val fontScale by settings.fontScale.collectAsStateWithLifecycle()
+    val appThemeMode by settings.themeMode.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
-    val db = ServiceLocator.database
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topInset = statusBarTop
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -221,9 +217,7 @@ fun ReaderScreen(
 
     var bookmarked by remember(documentId) { mutableStateOf(false) }
     LaunchedEffect(documentId) {
-        runCatching {
-            db.bookmarkDao().isBookmarked(documentId).collect { bookmarked = it }
-        }
+        vm.observeBookmarked(documentId).collect { bookmarked = it }
     }
 
     var hideChrome by remember { mutableStateOf(false) }
@@ -243,8 +237,7 @@ fun ReaderScreen(
     var progressIndex by remember(documentId) { mutableIntStateOf(0) }
     LaunchedEffect(documentId, sections.size) {
         if (!restored && sections.isNotEmpty()) {
-            val saved = runCatching { db.readingProgressDao().get(documentId)?.progressPercent ?: 0f }
-                .getOrDefault(0f)
+            val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
             val target = (saved * sections.size).toInt().coerceIn(0, sections.size - 1)
             progressIndex = target
             if (target > 0) runCatching { listState.scrollToItem(target + 1) }
@@ -266,24 +259,23 @@ fun ReaderScreen(
                 delay(700)
                 val sectionIndex = (first - 1).coerceAtLeast(0)
                 val progress = (sectionIndex.toFloat() / sections.size).coerceIn(0f, 1f)
-                runCatching {
-                    db.readingProgressDao().upsert(ReadingProgressEntity(documentId, progress))
-                }
+                vm.saveProgress(documentId, progress)
             }
     }
 
     var showToc by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var showHighlights by remember { mutableStateOf(false) }
     var overrideEnabled by remember(docOverride) { mutableStateOf(docOverride != null) }
 
     val notes by remember(documentId) {
-        db.noteDao().observeForDocument(documentId)
-    }.collectAsState(initial = emptyList())
+        vm.observeNotes(documentId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val highlights by remember(documentId) {
-        db.highlightDao().observeForDocument(documentId)
-    }.collectAsState(initial = emptyList())
+        vm.observeHighlights(documentId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val noteState = remember(documentId) { NoteSheetState() }
     val selectionState = remember { SelectionState() }
@@ -294,15 +286,13 @@ fun ReaderScreen(
         }.collect { selectedText = it }
     }
 
-    val resolver = remember(db) { DocLinkResolver(db) }
     var topicOffer by remember { mutableStateOf<DocLinkTarget.NeedsTopic?>(null) }
     var unavailable by remember { mutableStateOf<DocLinkTarget.Unavailable?>(null) }
     val uriHandler = remember(onOpenDocument) {
         object : UriHandler {
             override fun openUri(uri: String) {
                 scope.launch {
-                    val current = vm.state.value
-                    when (val target = resolver.resolve(uri, current.slug, current.document?.relativePath)) {
+                    when (val target = vm.resolveLink(uri)) {
                         is DocLinkTarget.Local -> onOpenDocument(target.documentId)
                         is DocLinkTarget.NeedsTopic -> topicOffer = target
                         is DocLinkTarget.Unavailable -> unavailable = target
@@ -524,7 +514,11 @@ fun ReaderScreen(
                             }
                         }
 
-                        itemsIndexed(sections) { index, section ->
+                        itemsIndexed(
+                            sections,
+                            key = { index, section -> "$index:${section.title.orEmpty()}" },
+                            contentType = { _, _ -> "section" },
+                        ) { index, section ->
                             val parts = remember(section.markdown) {
                                 HtmlTableParser.splitSegments(section.markdown)
                             }
@@ -552,19 +546,30 @@ fun ReaderScreen(
                     }
                 }
 
-                // A short scrim under the transparent status bar keeps the clock and icons
-                // readable when the chrome is hidden and prose scrolls underneath them.
-                Box(
+                // Solid behind the status bar plus a short fade. The previous single gradient
+                // left prose legible and the clock illegible at the same time.
+                Column(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(topInset + 10.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(palette.background, palette.background.copy(alpha = 0f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(topInset)
+                            .background(palette.background)
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(palette.background, palette.background.copy(alpha = 0f))
+                                )
                             )
-                        )
-                )
+                    )
+                }
 
                 // Floating chrome ------------------------------------------------
                 AnimatedVisibility(
@@ -592,18 +597,16 @@ fun ReaderScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             IconButton(onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        if (bookmarked) db.bookmarkDao().delete(documentId)
-                                        else db.bookmarkDao().upsert(BookmarkEntity(documentId))
-                                    }
-                                }
+                                vm.setBookmarked(documentId, !bookmarked)
                             }) {
                                 Icon(
                                     if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                                     contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
                                     tint = if (bookmarked) palette.accent else palette.text,
                                 )
+                            }
+                            IconButton(onClick = { showSearch = true }) {
+                                Icon(Icons.Filled.Search, contentDescription = "Search this page")
                             }
                             IconButton(onClick = {
                                 val engine = tts ?: return@IconButton
@@ -614,18 +617,20 @@ fun ReaderScreen(
                                 } else {
                                     // A page can be longer than one utterance; queue readable
                                     // chunks so the whole page plays and Stop cuts in promptly.
-                                    val chunks = runCatching {
-                                        MarkdownTextExtractor.chunks(state.plainText)
-                                    }.getOrDefault(emptyList())
-                                    if (chunks.isEmpty()) return@IconButton
-                                    remainingUtterances.set(chunks.size)
-                                    chunks.forEachIndexed { index, chunk ->
-                                        val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                                        runCatching {
-                                            engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
+                                    scope.launch {
+                                        val chunks = runCatching {
+                                            MarkdownTextExtractor.chunks(vm.speechText())
+                                        }.getOrDefault(emptyList())
+                                        if (chunks.isEmpty()) return@launch
+                                        remainingUtterances.set(chunks.size)
+                                        chunks.forEachIndexed { index, chunk ->
+                                            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                                            runCatching {
+                                                engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
+                                            }
                                         }
+                                        speaking = true
                                     }
-                                    speaking = true
                                 }
                             }) {
                                 Icon(
@@ -660,31 +665,67 @@ fun ReaderScreen(
                         shadowElevation = 12.dp,
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
-                            ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
-                            ReaderAction(
-                                Icons.AutoMirrored.Filled.NoteAdd,
-                                if (notes.isEmpty()) "Note" else "Notes (${notes.size})",
-                            ) { showNotes = true }
-                            ReaderAction(
-                                Icons.Filled.Highlight,
-                                if (highlights.isEmpty()) "Highlight" else "Marks (${highlights.size})",
-                            ) { showHighlights = true }
-                            val onlineUrl = doc?.canonicalUrl
-                                ?: doc?.let { d ->
-                                    state.slug?.let { DocNormalizer.webUrl(it, d.relativePath) }
+                        Column {
+                            val previousId = state.previousId
+                            val nextId = state.nextId
+                            if (previousId != null || nextId != null) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextButton(
+                                        enabled = previousId != null,
+                                        onClick = { previousId?.let(onOpenDocument) },
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Previous")
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(
+                                        enabled = nextId != null,
+                                        onClick = { nextId?.let(onOpenDocument) },
+                                    ) {
+                                        Text("Next")
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
-                            onlineUrl?.let { url ->
-                                ReaderAction(Icons.AutoMirrored.Filled.OpenInNew, "Online") {
-                                    openExternally(context, url)
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
+                                ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
+                                ReaderAction(
+                                    Icons.AutoMirrored.Filled.NoteAdd,
+                                    if (notes.isEmpty()) "Note" else "Notes (${notes.size})",
+                                ) { showNotes = true }
+                                ReaderAction(
+                                    Icons.Filled.Highlight,
+                                    if (highlights.isEmpty()) "Highlight" else "Marks (${highlights.size})",
+                                ) { showHighlights = true }
+                                val onlineUrl = doc?.canonicalUrl
+                                    ?: doc?.let { d ->
+                                        state.slug?.let { DocNormalizer.webUrl(it, d.relativePath) }
+                                    }
+                                onlineUrl?.let { url ->
+                                    ReaderAction(Icons.AutoMirrored.Filled.OpenInNew, "Online") {
+                                        openExternally(context, url)
+                                    }
                                 }
                             }
                         }
@@ -714,13 +755,8 @@ fun ReaderScreen(
                             TextButton(onClick = {
                                 val passage = selectedText.trim()
                                 if (passage.isNotEmpty()) {
-                                    scope.launch {
-                                        runCatching {
-                                            db.highlightDao().upsert(
-                                                HighlightEntity(documentId = documentId, text = passage)
-                                            )
-                                        }
-                                    }
+                                    val section = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
+                                    vm.saveHighlight(documentId, passage, section)
                                     android.widget.Toast.makeText(
                                         context,
                                         "Highlight saved",
@@ -787,6 +823,7 @@ fun ReaderScreen(
 
     if (showToc) {
         var tocQuery by remember { mutableStateOf("") }
+        var topicMode by remember { mutableStateOf(false) }
         val tocItems = remember(sections, tocQuery) {
             sections.mapIndexedNotNull { index, section ->
                 val title = section.title ?: return@mapIndexedNotNull null
@@ -797,6 +834,11 @@ fun ReaderScreen(
                 }
             }
         }
+        val topicItems = remember(state.publicationDocuments, tocQuery) {
+            state.publicationDocuments.filter {
+                tocQuery.isBlank() || it.title.contains(tocQuery, ignoreCase = true)
+            }
+        }
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showToc = false },
@@ -805,17 +847,64 @@ fun ReaderScreen(
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Contents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !topicMode,
+                        onClick = { topicMode = false },
+                        label = { Text("This page") },
+                    )
+                    FilterChip(
+                        selected = topicMode,
+                        onClick = { topicMode = true },
+                        label = { Text("Topic (${state.publicationDocuments.size})") },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = tocQuery,
                     onValueChange = { tocQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Find a section") },
+                    placeholder = { Text(if (topicMode) "Find a page" else "Find a section") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 )
                 Spacer(Modifier.height(8.dp))
-                if (tocItems.isEmpty()) {
+                if (topicMode) {
+                    if (topicItems.isEmpty()) {
+                        Text(
+                            "No page title matches “$tocQuery”.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                            items(topicItems, key = { it.id }) { item ->
+                                Surface(
+                                    onClick = {
+                                        showToc = false
+                                        if (item.id != documentId) onOpenDocument(item.id)
+                                    },
+                                    color = if (item.id == documentId) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (item.id == documentId) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (tocItems.isEmpty()) {
                     Text(
                         "No section title matches “$tocQuery”.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -860,6 +949,88 @@ fun ReaderScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        }
+    }
+
+    if (showSearch) {
+        var searchQuery by remember { mutableStateOf("") }
+        val matches = remember(sections, searchQuery) {
+            if (searchQuery.isBlank()) {
+                emptyList()
+            } else {
+                sections.withIndex().filter { (_, section) ->
+                    section.markdown.contains(searchQuery, ignoreCase = true)
+                }
+            }
+        }
+        ReaderTheme(mode = readerTheme, fontScale = fontScale) {
+            ModalBottomSheet(
+                onDismissRequest = { showSearch = false },
+                sheetState = rememberBottomSheetState(
+                    initialValue = SheetValue.Hidden,
+                    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+                    Text("Search this page", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Word or phrase") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    when {
+                        searchQuery.isBlank() -> Text(
+                            "Search the text of this page, including tables and code.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                        matches.isEmpty() -> Text(
+                            "Nothing on this page matches “$searchQuery”.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                        else -> LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                            items(matches, key = { it.index }) { (index, section) ->
+                                Surface(
+                                    onClick = {
+                                        showSearch = false
+                                        scope.launch { runCatching { listState.animateScrollToItem(index + 1) } }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(
+                                            section.title ?: "Untitled section",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            section.markdown.matchSnippet(searchQuery),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
         }
     }
 
@@ -950,26 +1121,16 @@ fun ReaderScreen(
                 documentTitle = doc?.title.orEmpty(),
                 publicationTitle = state.publicationTitle.orEmpty(),
                 onSave = { content, tags ->
-                    scope.launch {
-                        runCatching {
-                            val existing = noteState.editingId?.let { db.noteDao().getById(it) }
-                            db.noteDao().upsert(
-                                NoteEntity(
-                                    id = existing?.id ?: 0L,
-                                    documentId = documentId,
-                                    publicationId = doc?.publicationId ?: 0L,
-                                    releaseName = existing?.releaseName.orEmpty(),
-                                    documentTitleSnapshot = doc?.title ?: "Untitled",
-                                    publicationTitleSnapshot = state.publicationTitle.orEmpty(),
-                                    canonicalUrl = doc?.canonicalUrl,
-                                    content = content,
-                                    tags = tags,
-                                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                                    updatedAt = System.currentTimeMillis(),
-                                )
-                            )
-                        }
-                        noteState.reset()
+                    doc?.let { document ->
+                        val existing = notes.firstOrNull { it.id == noteState.editingId }
+                        vm.saveNote(
+                            existing = existing,
+                            document = document,
+                            publicationTitle = state.publicationTitle.orEmpty(),
+                            content = content,
+                            tags = tags,
+                            onSaved = { noteState.reset() },
+                        )
                     }
                 },
                 onEdit = { note ->
@@ -978,7 +1139,7 @@ fun ReaderScreen(
                     noteState.tags = note.tags
                 },
                 onDelete = { note ->
-                    scope.launch { runCatching { db.noteDao().deleteById(note.id) } }
+                    vm.deleteNote(note.id)
                 },
             )
         }
@@ -1008,7 +1169,11 @@ fun ReaderScreen(
                     TextButton(onClick = {
                         val value = text.trim()
                         if (value.isNotEmpty()) {
-                            scope.launch { runCatching { db.highlightDao().upsert(HighlightEntity(documentId = documentId, text = value)) } }
+                            vm.saveHighlight(
+                                documentId = documentId,
+                                text = value,
+                                sectionIndex = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0),
+                            )
                             text = ""
                         }
                     }) { Text("Save highlight") }
@@ -1035,7 +1200,7 @@ fun ReaderScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 IconButton(onClick = {
-                                    scope.launch { runCatching { db.highlightDao().delete(item) } }
+                                    vm.deleteHighlight(item)
                                 }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Remove highlight")
                                 }
@@ -1183,6 +1348,25 @@ private fun String.toAnchorSlug(): String = lowercase()
     .replace(Regex("""[^a-z0-9\s-]"""), "")
     .replace(Regex("""\s+"""), "-")
     .trim('-')
+
+/** A short, single-line window around the first match for the in-page search sheet. */
+private fun String.matchSnippet(query: String, radius: Int = 100): String {
+    val index = indexOf(query, ignoreCase = true)
+    if (index < 0) return replace(Regex("\\s+"), " ").trim().take(radius * 2)
+    val start = (index - radius).coerceAtLeast(0)
+    val end = (index + query.length + radius).coerceAtMost(length)
+    val body = substring(start, end)
+        .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s+"), "")
+        .replace(Regex("(?m)^\\s*[-*+]\\s+"), "• ")
+        .replace(Regex("[`*_~]+"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return buildString {
+        if (start > 0) append("… ")
+        append(body)
+        if (end < length) append(" …")
+    }
+}
 
 private fun openExternally(context: android.content.Context, url: String) {
     runCatching {

@@ -28,6 +28,10 @@ data class PublicationEntity(
     val totalBytes: Long = 0L,
     val downloadedAt: Long? = null,
     val status: String = "NOT_DOWNLOADED",
+    /** Pages the last completed download could not fetch (retired, rate-limited, or offline). */
+    val missingPages: Int = 0,
+    /** The topic disappeared from the upstream release index; the local copy is kept. */
+    val removedUpstream: Boolean = false,
 )
 
 @Entity(tableName = "bookmarks")
@@ -63,6 +67,8 @@ data class HighlightEntity(
     val color: Int = 0xFFFFEB3B.toInt(),
     val note: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Reader section the passage came from, when known. */
+    val sectionIndex: Int? = null,
 )
 
 @Entity(tableName = "reading_progress")
@@ -109,6 +115,9 @@ data class DownloadTaskEntity(
     val forceRefresh: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    val skipped: Int = 0,
+    /** Newline-delimited page paths, capped so a bad run cannot bloat the row. */
+    val skippedPaths: String? = null,
 )
 
 object DownloadState {

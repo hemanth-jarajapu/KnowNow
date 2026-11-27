@@ -1,4 +1,4 @@
-﻿package com.passion.knownow.ui.screens
+package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -54,7 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +84,7 @@ fun DiscoverScreen(
     onSearch: () -> Unit,
 ) {
     val vm: DiscoverViewModel = viewModel()
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().imePadding()) {
         if (state.selectionMode) {
@@ -459,7 +459,10 @@ private fun TopicDetailSheet(
                 buildString {
                     append(publication.releaseName)
                     val pages = if (ready) publication.docCount else preview?.pageCount ?: 0
-                    if (pages > 0) append(" · ${com.passion.knownow.ui.components.formatCount(pages)} pages")
+                    if (pages > 0) {
+                        append(" · ${com.passion.knownow.ui.components.formatCount(pages)} ")
+                        append(if (pages == 1) "page" else "pages")
+                    }
                     if (publication.totalBytes > 0) append(" · ${formatBytes(publication.totalBytes)}")
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -510,7 +513,8 @@ private fun TopicDetailSheet(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (preview != null && preview.pageCount > 0) {
-                                "Download ${com.passion.knownow.ui.components.formatCount(preview.pageCount)} pages"
+                                val count = com.passion.knownow.ui.components.formatCount(preview.pageCount)
+                                "Download $count ${if (preview.pageCount == 1) "page" else "pages"}"
                             } else {
                                 "Download topic"
                             }
@@ -589,7 +593,10 @@ private fun TopicDetailSheet(
                             limit = PREVIEW_CHUNK
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search these ${com.passion.knownow.ui.components.formatCount(entries.size)} pages") },
+                        placeholder = {
+                            val count = com.passion.knownow.ui.components.formatCount(entries.size)
+                            Text("Search ${if (entries.size == 1) "this page" else "these $count pages"}")
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

@@ -1,6 +1,7 @@
 package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,25 +36,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.passion.knownow.data.ServiceLocator
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.HighlightRow
+import com.passion.knownow.data.db.HighlightEntity
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.relativeTime
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,11 +63,10 @@ fun HighlightsScreen(
     onBackClick: () -> Unit,
     onOpenDocument: (Long) -> Unit,
 ) {
-    val db = ServiceLocator.database
-    val scope = rememberCoroutineScope()
-    val rows by remember { db.highlightDao().observeAllWithDocument() }
-        .collectAsState(initial = emptyList())
+    val vm: HighlightsViewModel = viewModel()
+    val rows by vm.rows.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<HighlightRow?>(null) }
     val filtered = remember(rows, query) {
         if (query.isBlank()) {
             rows
@@ -141,10 +144,9 @@ fun HighlightsScreen(
                             HighlightCard(
                                 row = row,
                                 onOpen = { onOpenDocument(row.documentId) },
+                                onEdit = { editing = row },
                                 onDelete = {
-                                    scope.launch {
-                                        runCatching { db.highlightDao().deleteById(row.id) }
-                                    }
+                                    vm.delete(row.id)
                                 },
                             )
                         }
@@ -153,10 +155,31 @@ fun HighlightsScreen(
             }
         }
     }
+
+    editing?.let { row ->
+        HighlightEditDialog(
+            row = row,
+            onDismiss = { editing = null },
+            onSave = { note, color ->
+                vm.update(
+                    HighlightEntity(
+                        id = row.id,
+                        documentId = row.documentId,
+                        text = row.text,
+                        color = color,
+                        note = note,
+                        createdAt = row.createdAt,
+                        sectionIndex = row.sectionIndex,
+                    )
+                )
+                editing = null
+            },
+        )
+    }
 }
 
 @Composable
-private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -171,7 +194,7 @@ private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onDelete: () ->
                         Modifier
                             .size(width = 4.dp, height = 18.dp)
                             .clip(CircleShape)
-                            .background(scheme.tertiary),
+                            .background(Color(row.color)),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -218,6 +241,14 @@ private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onDelete: () ->
                     modifier = Modifier.size(18.dp),
                 )
             }
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = "Edit highlight",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Filled.DeleteOutline,
@@ -229,3 +260,63 @@ private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onDelete: () ->
         }
     }
 }
+
+@Composable
+private fun HighlightEditDialog(
+    row: HighlightRow,
+    onDismiss: () -> Unit,
+    onSave: (String?, Int) -> Unit,
+) {
+    var note by remember(row.id) { mutableStateOf(row.note.orEmpty()) }
+    var color by remember(row.id) { mutableStateOf(row.color) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit highlight") },
+        text = {
+            Column {
+                Text(
+                    row.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HIGHLIGHT_COLORS.forEach { candidate ->
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(candidate))
+                                .clickable { color = candidate },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (color == candidate) {
+                                Text("✓", color = Color.Black, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note (optional)") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    minLines = 2,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(note.trim().ifBlank { null }, color) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private val HIGHLIGHT_COLORS = listOf(
+    0xFFFFEB3B.toInt(),
+    0xFFB2F2BB.toInt(),
+    0xFFA5D8FF.toInt(),
+    0xFFFFC9DE.toInt(),
+)

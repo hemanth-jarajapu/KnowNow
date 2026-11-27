@@ -37,10 +37,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,7 @@ fun DownloadsScreen(
     onBack: () -> Unit,
 ) {
     val vm: DownloadsViewModel = viewModel()
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val fraction by animateFloatAsState(state.fraction, label = "aggregate")
 
     Scaffold(
@@ -149,6 +150,7 @@ fun DownloadsScreen(
                 items(state.active, key = { it.id }) { task ->
                     TaskRow(
                         task = task,
+                        waitingForWifi = state.waitingForWifi,
                         onPause = { vm.pause(task.id) },
                         onResume = { vm.resume(task.id) },
                         onCancel = { vm.cancel(task.id) },
@@ -172,7 +174,7 @@ fun DownloadsScreen(
                     }
                 }
                 items(state.finished, key = { it.id }) { task ->
-                    FinishedRow(task)
+                    FinishedRow(task = task, onRetry = { vm.retry(task.id) })
                 }
             }
 
@@ -191,6 +193,7 @@ fun DownloadsScreen(
 @Composable
 private fun TaskRow(
     task: DownloadTaskEntity,
+    waitingForWifi: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -227,8 +230,12 @@ private fun TaskRow(
                     )
                     Text(
                         buildString {
-                            append(taskStatusLabel(task))
-                            if (task.bytes > 0) append(" · ${formatBytes(task.bytes)}")
+                            if (waitingForWifi && task.state == DownloadState.QUEUED && task.total == 0) {
+                                append("Queued · waiting for Wi-Fi")
+                            } else {
+                                append(taskStatusLabel(task))
+                                if (task.bytes > 0) append(" · ${formatBytes(task.bytes)}")
+                            }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (task.state == DownloadState.FAILED) {
@@ -279,7 +286,7 @@ private fun TaskRow(
 }
 
 @Composable
-private fun FinishedRow(task: DownloadTaskEntity) {
+private fun FinishedRow(task: DownloadTaskEntity, onRetry: () -> Unit) {
     val done = task.state == DownloadState.COMPLETED
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -303,11 +310,23 @@ private fun FinishedRow(task: DownloadTaskEntity) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (done) "${task.completed} docs · ${formatBytes(task.bytes)}" else taskStatusLabel(task),
+                    when {
+                        done && task.skipped > 0 ->
+                            "${docCount(task)} · ${task.skipped} pages missing · ${formatBytes(task.bytes)}"
+                        done -> "${docCount(task)} · ${formatBytes(task.bytes)}"
+                        else -> taskStatusLabel(task)
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (done && task.skipped > 0) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (done && task.skipped > 0) {
+                TextButton(onClick = onRetry) { Text("Retry missing") }
             }
         }
     }
 }
+
+private fun docCount(task: DownloadTaskEntity): String =
+    "${task.completed} ${if (task.completed == 1) "doc" else "docs"}"

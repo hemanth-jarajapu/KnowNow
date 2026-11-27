@@ -106,7 +106,7 @@ fun ReaderCodeBlock(
                 IconButton(onClick = {
                     copyToClipboard(context, code)
                     copied = true
-                }, modifier = Modifier.size(36.dp)) {
+                }, modifier = Modifier.size(48.dp)) {
                     AnimatedContent(targetState = copied, label = "copy") { done ->
                         Icon(
                             if (done) Icons.Filled.Check else Icons.Filled.ContentCopy,

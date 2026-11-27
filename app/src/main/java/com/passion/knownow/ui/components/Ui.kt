@@ -275,7 +275,12 @@ fun TopicCard(
                         text = when {
                             task != null -> taskStatusLabel(task)
                             ready -> buildString {
-                                append("${formatCount(publication.docCount)} pages · offline")
+                                append(formatCount(publication.docCount))
+                                append(if (publication.docCount == 1) " page · offline" else " pages · offline")
+                                if (publication.missingPages > 0) {
+                                    append(" · ${formatCount(publication.missingPages)} missing")
+                                }
+                                if (publication.removedUpstream) append(" · removed upstream")
                                 if (publication.totalBytes > 0) append(" · ${formatBytes(publication.totalBytes)}")
                             }
                             pageCount != null -> buildString {
@@ -344,7 +349,11 @@ fun taskStatusLabel(task: DownloadTaskEntity): String = when (task.state) {
     }
     DownloadState.PAUSED -> "Paused at ${task.completed}/${task.total.coerceAtLeast(1)}"
     DownloadState.FAILED -> task.error?.let { "Failed · $it" } ?: "Failed"
-    DownloadState.COMPLETED -> "${task.completed} docs · offline"
+    DownloadState.COMPLETED -> if (task.skipped > 0) {
+        "${task.completed} ${if (task.completed == 1) "doc" else "docs"} · ${task.skipped} missing"
+    } else {
+        "${task.completed} ${if (task.completed == 1) "doc" else "docs"} · offline"
+    }
     DownloadState.CANCELLED -> "Cancelled"
     else -> task.state.lowercase(Locale.US)
 }
@@ -378,6 +387,7 @@ fun EmptyState(
             body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel) }

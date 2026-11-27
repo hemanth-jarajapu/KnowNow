@@ -11,6 +11,8 @@ import com.passion.knownow.data.network.HttpFetcher
 import com.passion.knownow.data.network.RawApi
 import com.passion.knownow.data.repository.DocRepository
 import com.passion.knownow.data.repository.DownloadRepository
+import com.passion.knownow.data.repository.SearchRepository
+import com.passion.knownow.data.repository.StudyRepository
 import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.ConnectionPool
@@ -36,6 +38,8 @@ object ServiceLocator {
                 KnowNowDatabase.MIGRATION_5_6,
                 KnowNowDatabase.MIGRATION_6_7,
                 KnowNowDatabase.MIGRATION_7_8,
+                KnowNowDatabase.MIGRATION_8_9,
+                KnowNowDatabase.MIGRATION_9_10,
             )
             .build()
     }
@@ -130,6 +134,9 @@ object ServiceLocator {
             fetcher = fetcher,
         )
     }
+
+    val studyRepository: StudyRepository by lazy { StudyRepository(database) }
+    val searchRepository: SearchRepository by lazy { SearchRepository(database) }
 
     val context: Context get() = appContext
     val dataStore get() = appContext.settingsDataStore

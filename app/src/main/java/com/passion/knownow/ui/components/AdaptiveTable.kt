@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,8 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val columns = model.columnCount
     var gridMode by rememberSaveable(model.header, model.rows.size) { mutableStateOf(false) }
+    var showAllRows by rememberSaveable(model.header, model.rows.size) { mutableStateOf(false) }
+    val rows = if (showAllRows) model.rows else model.rows.take(MAX_TABLE_ROWS)
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val available = maxWidth
@@ -87,10 +90,24 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
                     )
                 }
                 when {
-                    columns <= 1 -> ListBody(model)
-                    columns == 2 -> PropertiesBody(model)
-                    useGrid -> GridBody(model, available)
-                    else -> StackedBody(model)
+                    columns <= 1 -> ListBody(rows)
+                    columns == 2 -> PropertiesBody(model, rows)
+                    useGrid -> GridBody(model, available, rows)
+                    else -> StackedBody(model, rows)
+                }
+                if (model.rows.size > MAX_TABLE_ROWS) {
+                    TextButton(
+                        onClick = { showAllRows = !showAllRows },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (showAllRows) {
+                                "Show fewer rows"
+                            } else {
+                                "Show all ${model.rows.size} rows"
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -131,7 +148,7 @@ private fun TableBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { copyTable(context, model) }, modifier = Modifier.width(40.dp)) {
+        IconButton(onClick = { copyTable(context, model) }, modifier = Modifier.width(48.dp)) {
             Icon(
                 Icons.Filled.ContentCopy,
                 contentDescription = "Copy table",
@@ -139,7 +156,7 @@ private fun TableBar(
             )
         }
         if (canToggle) {
-            IconButton(onClick = onToggle, modifier = Modifier.width(40.dp)) {
+            IconButton(onClick = onToggle, modifier = Modifier.width(48.dp)) {
                 Icon(
                     if (gridMode) Icons.Filled.ViewAgenda else Icons.Filled.TableRows,
                     contentDescription = if (gridMode) "Card view" else "Table view",
@@ -151,7 +168,7 @@ private fun TableBar(
 }
 
 @Composable
-private fun PropertiesBody(model: TableModel) {
+private fun PropertiesBody(model: TableModel, rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
     val header = model.header
     if (header.isNotEmpty()) {
@@ -175,7 +192,7 @@ private fun PropertiesBody(model: TableModel) {
         }
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
     }
-    model.rows.forEachIndexed { index, row ->
+    rows.forEachIndexed { index, row ->
         val label = row.firstOrNull().orEmpty()
         val value = row.getOrNull(1).orEmpty()
         Row(
@@ -201,7 +218,7 @@ private fun PropertiesBody(model: TableModel) {
                 modifier = Modifier.weight(VALUE_WEIGHT),
             )
         }
-        if (index != model.rows.lastIndex) {
+        if (index != rows.lastIndex) {
             HorizontalDivider(
                 color = scheme.outlineVariant.copy(alpha = 0.35f),
                 modifier = Modifier.padding(horizontal = 14.dp),
@@ -211,9 +228,9 @@ private fun PropertiesBody(model: TableModel) {
 }
 
 @Composable
-private fun ListBody(model: TableModel) {
+private fun ListBody(rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
-    model.rows.forEachIndexed { index, row ->
+    rows.forEachIndexed { index, row ->
         Row(
             Modifier
                 .fillMaxWidth()
@@ -237,10 +254,10 @@ private fun ListBody(model: TableModel) {
 }
 
 @Composable
-private fun StackedBody(model: TableModel) {
+private fun StackedBody(model: TableModel, rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        model.rows.forEachIndexed { index, row ->
+        rows.forEachIndexed { index, row ->
             val title = row.firstOrNull().orEmpty().ifBlank { "Row ${index + 1}" }
             val descriptionIndex = descriptionColumn(model)
             val typeIndex = typeColumn(model)
@@ -308,7 +325,7 @@ private fun StackedBody(model: TableModel) {
 }
 
 @Composable
-private fun GridBody(model: TableModel, available: Dp) {
+private fun GridBody(model: TableModel, available: Dp, rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
     val weights = remember(model) { columnWeights(model) }
     val total = maxOf(available - 28.dp, 520.dp)
@@ -332,7 +349,7 @@ private fun GridBody(model: TableModel, available: Dp) {
             }
         }
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
-        model.rows.forEachIndexed { index, row ->
+        rows.forEachIndexed { index, row ->
             Row(
                 Modifier
                     .width(total)
@@ -354,7 +371,7 @@ private fun GridBody(model: TableModel, available: Dp) {
                     )
                 }
             }
-            if (index != model.rows.lastIndex) {
+            if (index != rows.lastIndex) {
                 HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.32f))
             }
         }
@@ -408,6 +425,7 @@ private fun copyTable(context: Context, model: TableModel) {
 
 private const val LABEL_WEIGHT = 0.42f
 private const val VALUE_WEIGHT = 0.58f
+private const val MAX_TABLE_ROWS = 120
 
 private fun descriptionColumn(model: TableModel): Int? =
     model.header.indexOfFirst { header ->

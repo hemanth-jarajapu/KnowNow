@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -40,38 +41,35 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.passion.knownow.data.ServiceLocator
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.NoteEntity
+import com.passion.knownow.data.db.OfflineDocRow
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.relativeTime
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
-    val db = ServiceLocator.database
-    val scope = rememberCoroutineScope()
+    val vm: NotesViewModel = viewModel()
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
+    val query by vm.searchQuery.collectAsStateWithLifecycle()
+    val notes by vm.notes.collectAsStateWithLifecycle()
+    val docs by vm.offlineDocs.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<NoteEntity?>(null) }
-
-    val notesFlow = remember(query) {
-        if (query.isBlank()) db.noteDao().observeAll() else db.noteDao().search(query)
-    }
-    val notes by notesFlow.collectAsState(initial = emptyList())
+    var reattaching by remember { mutableStateOf<NoteEntity?>(null) }
 
     Scaffold(
         topBar = {
@@ -119,13 +117,13 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = vm::setQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 placeholder = { Text("Search your notes") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        IconButton(onClick = { vm.setQuery("") }) {
                             Icon(Icons.Filled.Close, contentDescription = "Clear")
                         }
                     }
@@ -156,8 +154,9 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                             note = note,
                             onOpen = { onOpenDocument(note.documentId) },
                             onEdit = { editing = note },
+                            onReattach = { reattaching = note },
                             onDelete = {
-                                scope.launch { runCatching { db.noteDao().deleteById(note.id) } }
+                                vm.delete(note.id)
                             },
                         )
                     }
@@ -171,18 +170,31 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
             note = note,
             onDismiss = { editing = null },
             onSave = { content, tags ->
-                scope.launch {
-                    runCatching {
-                        db.noteDao().upsert(
-                            note.copy(
-                                content = content,
-                                tags = tags,
-                                updatedAt = System.currentTimeMillis(),
-                            )
-                        )
-                    }
-                    editing = null
-                }
+                vm.save(
+                    note.copy(
+                        content = content,
+                        tags = tags,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+                editing = null
+            },
+        )
+    }
+
+    reattaching?.let { note ->
+        ReattachNoteDialog(
+            note = note,
+            documents = docs,
+            onDismiss = { reattaching = null },
+            onPick = { doc ->
+                vm.reattach(
+                    noteId = note.id,
+                    documentId = doc.id,
+                    documentTitle = doc.title,
+                    publicationTitle = doc.topicTitle,
+                )
+                reattaching = null
             },
         )
     }
@@ -193,6 +205,7 @@ private fun NoteCard(
     note: NoteEntity,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
+    onReattach: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(
@@ -277,6 +290,9 @@ private fun NoteCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (note.isOrphaned) {
+                    TextButton(onClick = onReattach) { Text("Reattach") }
+                }
                 IconButton(onClick = onEdit) {
                     Icon(
                         Icons.Filled.Edit,
@@ -334,6 +350,79 @@ private fun NoteEditDialog(
                 Text("Save")
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ReattachNoteDialog(
+    note: NoteEntity,
+    documents: List<OfflineDocRow>,
+    onDismiss: () -> Unit,
+    onPick: (OfflineDocRow) -> Unit,
+) {
+    var query by remember(note.id) { mutableStateOf("") }
+    val filtered = remember(documents, query) {
+        if (query.isBlank()) documents else documents.filter {
+            it.title.contains(query, ignoreCase = true) ||
+                it.topicTitle.contains(query, ignoreCase = true)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reattach note") },
+        text = {
+            Column {
+                Text(
+                    "Choose a downloaded page for “${note.content.take(60)}”.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    placeholder = { Text("Find a page") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                if (filtered.isEmpty()) {
+                    Text(
+                        "No downloaded page matches.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        items(filtered, key = { it.id }) { doc ->
+                            Surface(
+                                onClick = { onPick(doc) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    Text(
+                                        doc.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        doc.topicTitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

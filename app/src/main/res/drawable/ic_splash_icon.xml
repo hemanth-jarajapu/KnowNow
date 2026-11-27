@@ -7,7 +7,7 @@
 
     <!-- Cream medallion baked in so the mark stays legible on every API level. -->
     <path
-        android:fillColor="#F3E2CC"
+        android:fillColor="#E4DDFF"
         android:pathData="M144,48 A96,96 0 1,1 143.9,48 Z" />
 
     <group
@@ -17,21 +17,21 @@
         android:translateY="63">
         <path
             android:pathData="M39,33 L39,75"
-            android:strokeColor="#4A2C18"
+            android:strokeColor="#4B31C9"
             android:strokeWidth="10"
             android:strokeLineCap="round" />
         <path
             android:pathData="M39,55 L65,32"
-            android:strokeColor="#4A2C18"
+            android:strokeColor="#4B31C9"
             android:strokeWidth="10"
             android:strokeLineCap="round" />
         <path
             android:pathData="M39,55 L67,76"
-            android:strokeColor="#C07B3E"
+            android:strokeColor="#FF6B5A"
             android:strokeWidth="10"
             android:strokeLineCap="round" />
         <path
-            android:fillColor="#C07B3E"
+            android:fillColor="#FF6B5A"
             android:pathData="M76,44 L78.6,50.4 L85,53 L78.6,55.6 L76,62 L73.4,55.6 L67,53 L73.4,50.4 Z" />
     </group>
 </vector>

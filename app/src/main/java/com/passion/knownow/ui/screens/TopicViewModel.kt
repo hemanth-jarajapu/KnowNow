@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
+import com.passion.knownow.data.db.DownloadTaskEntity
 import com.passion.knownow.data.db.PublicationEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class TopicViewModel(private val publicationId: Long) : ViewModel() {
 
@@ -46,8 +48,36 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
 
     val searchQuery: StateFlow<String> = query.asStateFlow()
 
+    val tasks: StateFlow<List<DownloadTaskEntity>> =
+        ServiceLocator.downloadRepository.tasks
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun setQuery(value: String) {
         query.value = value
+    }
+
+    fun refresh(pub: PublicationEntity) {
+        viewModelScope.launch {
+            runCatching { ServiceLocator.downloadRepository.refresh(pub) }
+        }
+    }
+
+    fun retryMissing(pub: PublicationEntity) {
+        viewModelScope.launch {
+            runCatching { ServiceLocator.downloadRepository.retryMissing(pub.id) }
+        }
+    }
+
+    /** Deletes the local topic and its download task after the UI confirms. */
+    fun delete(onDeleted: () -> Unit) {
+        val pub = publication.value ?: return
+        viewModelScope.launch {
+            val result = runCatching {
+                ServiceLocator.downloadRepository.cancelForPublication(pub.id)
+                ServiceLocator.docRepository.deletePublication(pub)
+            }
+            if (result.isSuccess) onDeleted()
+        }
     }
 
     companion object {

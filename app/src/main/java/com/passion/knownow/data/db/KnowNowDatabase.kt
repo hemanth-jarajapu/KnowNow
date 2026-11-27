@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadTaskEntity::class,
         DocumentFtsEntity::class,
     ],
-    version = 8,
-    exportSchema = false,
+    version = 10,
+    exportSchema = true,
 )
 abstract class KnowNowDatabase : RoomDatabase() {
     abstract fun releaseDao(): ReleaseDao
@@ -89,6 +89,23 @@ abstract class KnowNowDatabase : RoomDatabase() {
                     USING FTS4(`title` TEXT NOT NULL, `description` TEXT NOT NULL, `body` TEXT NOT NULL)
                     """.trimIndent()
                 )
+            }
+        }
+
+        /** v8 -> v9 records pages a download could not fetch and keeps that on the topic. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `publications` ADD COLUMN `missingPages` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `skipped` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `skippedPaths` TEXT")
+            }
+        }
+
+        /** v9 -> v10 flags topics removed upstream and anchors highlights to reader sections. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `publications` ADD COLUMN `removedUpstream` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `highlights` ADD COLUMN `sectionIndex` INTEGER")
             }
         }
     }

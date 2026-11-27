@@ -1,5 +1,6 @@
 package com.passion.knownow.data.repository
 
+import androidx.room.withTransaction
 import com.passion.knownow.core.parsing.TopicIndexParser
 import com.passion.knownow.core.parsing.TopicPreview
 import com.passion.knownow.data.db.KnowNowDatabase
@@ -48,19 +49,24 @@ class DocRepository(
 
     suspend fun deletePublication(pub: PublicationEntity) {
         val docs = db.documentDao().getAllForPublication(pub.id)
-        docs.forEach { db.noteDao().markOrphaned(it.id) }
-        if (docs.isNotEmpty()) {
-            val ids = docs.map { it.id }
-            db.bookmarkDao().deleteByDocumentIds(ids)
-            db.readingProgressDao().deleteByIds(ids)
-            db.documentFtsDao().deleteByIds(ids)
+        // Notes survive as detached study material; bookmarks and progress belong to a page
+        // that no longer exists. One transaction keeps the database consistent if anything
+        // fails midway.
+        db.withTransaction {
+            docs.forEach { db.noteDao().markOrphaned(it.id) }
+            if (docs.isNotEmpty()) {
+                val ids = docs.map { it.id }
+                db.bookmarkDao().deleteByDocumentIds(ids)
+                db.readingProgressDao().deleteByIds(ids)
+                db.documentFtsDao().deleteByIds(ids)
+            }
+            db.downloadTaskDao().getForPublication(pub.id)?.let { db.downloadTaskDao().delete(it.id) }
+            db.documentDao().deleteForPublication(pub.id)
+            db.publicationDao().delete(pub.id)
         }
-        // The pages live under one topic directory; deleting it once avoids walking a
-        // 2,000-file tree from every document row.
+        // The pages live under one topic directory; deleting it after the rows are gone avoids
+        // leaving documents that point at files deleted by a failed transaction.
         runCatching { File(filesDir, "docs/${pub.releaseName}/${pub.slug}").deleteRecursively() }
-        db.downloadTaskDao().getForPublication(pub.id)?.let { db.downloadTaskDao().delete(it.id) }
-        db.documentDao().deleteForPublication(pub.id)
-        db.publicationDao().delete(pub.id)
     }
 
     suspend fun fetchPublications(owner: String, repo: String, release: String): List<PublicationEntity> {
@@ -77,12 +83,23 @@ class DocRepository(
         })
         parsed.forEach { (slug, title) -> dao.updateTitle(release, slug, title) }
 
-        // Prune publications that no longer exist in the source index, but never treat an
-        // empty or unparsable index as "every topic was removed" — that would delete the
-        // user's offline library after a transient upstream format change.
+        // Prune catalogue entries that no longer exist upstream, but never auto-delete a
+        // downloaded topic or one that still has an active task: a partial upstream index
+        // must not wipe the user's offline library.
         if (parsed.isNotEmpty()) {
+            val activeIds = runCatching {
+                db.downloadTaskDao().getActive().mapTo(mutableSetOf()) { it.publicationId }
+            }.getOrDefault(emptySet())
             val existing = dao.getForRelease(release)
-            existing.filter { it.slug !in parsed.keys }.forEach { deletePublication(it) }
+            existing.filter {
+                it.slug !in parsed.keys && it.status != "READY" && it.id !in activeIds
+            }.forEach { deletePublication(it) }
+            // Downloaded topics survive an upstream removal, but the catalogue marks them so
+            // Discover/Storage can explain why they are no longer refreshed.
+            dao.getForRelease(release).forEach { pub ->
+                val removed = pub.slug !in parsed.keys
+                if (pub.removedUpstream != removed) dao.setRemovedUpstream(pub.id, removed)
+            }
         }
 
         return dao.getForRelease(release)

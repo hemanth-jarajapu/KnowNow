@@ -15,6 +15,8 @@ data class HighlightRow(
     val createdAt: Long,
     val documentTitle: String?,
     val topicTitle: String?,
+    val color: Int,
+    val sectionIndex: Int?,
 )
 
 @Dao
@@ -28,7 +30,8 @@ interface HighlightDao {
     @Query(
         """
         SELECT h.id AS id, h.documentId AS documentId, h.text AS text, h.note AS note,
-               h.createdAt AS createdAt, d.title AS documentTitle, p.title AS topicTitle
+               h.createdAt AS createdAt, d.title AS documentTitle, p.title AS topicTitle,
+               h.color AS color, h.sectionIndex AS sectionIndex
         FROM highlights h
         LEFT JOIN documents d ON d.id = h.documentId
         LEFT JOIN publications p ON p.id = d.publicationId

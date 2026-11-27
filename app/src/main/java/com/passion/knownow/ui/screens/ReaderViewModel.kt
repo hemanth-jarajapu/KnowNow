@@ -9,9 +9,13 @@ import com.passion.knownow.core.parsing.MarkdownToc
 import com.passion.knownow.core.rendering.MarkdownTextExtractor
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
+import com.passion.knownow.data.db.NoteEntity
+import com.passion.knownow.data.repository.DocLinkResolver
+import com.passion.knownow.data.repository.DocLinkTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +29,9 @@ data class ReaderUiState(
     val plainText: String = "",
     val slug: String? = null,
     val publicationTitle: String? = null,
+    val publicationDocuments: List<DocumentEntity> = emptyList(),
+    val previousId: Long? = null,
+    val nextId: Long? = null,
     val missing: Boolean = false,
     val loading: Boolean = true,
 )
@@ -33,6 +40,79 @@ class ReaderViewModel : ViewModel() {
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
+    private val study = ServiceLocator.studyRepository
+    private val resolver = DocLinkResolver(ServiceLocator.database)
+
+    fun observeBookmarked(documentId: Long): Flow<Boolean> = study.isBookmarked(documentId)
+
+    fun observeNotes(documentId: Long): Flow<List<NoteEntity>> = study.observeNotes(documentId)
+
+    fun observeHighlights(documentId: Long): Flow<List<com.passion.knownow.data.db.HighlightEntity>> =
+        study.observeHighlights(documentId)
+
+    suspend fun savedProgress(documentId: Long): Float = study.progress(documentId)
+
+    suspend fun resolveLink(uri: String): DocLinkTarget =
+        resolver.resolve(uri, state.value.slug, state.value.document?.relativePath)
+
+    fun setBookmarked(documentId: Long, bookmarked: Boolean) {
+        viewModelScope.launch { runCatching { study.setBookmarked(documentId, bookmarked) } }
+    }
+
+    fun saveProgress(documentId: Long, percent: Float) {
+        viewModelScope.launch { runCatching { study.saveProgress(documentId, percent) } }
+    }
+
+    fun saveNote(
+        existing: NoteEntity?,
+        document: DocumentEntity,
+        publicationTitle: String,
+        content: String,
+        tags: String,
+        onSaved: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                study.upsertNote(
+                    NoteEntity(
+                        id = existing?.id ?: 0L,
+                        documentId = document.id,
+                        publicationId = document.publicationId,
+                        releaseName = existing?.releaseName.orEmpty(),
+                        documentTitleSnapshot = document.title,
+                        publicationTitleSnapshot = publicationTitle,
+                        canonicalUrl = document.canonicalUrl,
+                        content = content,
+                        tags = tags,
+                        createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteNote(noteId: Long) {
+        viewModelScope.launch { runCatching { study.deleteNote(noteId) } }
+    }
+
+    fun saveHighlight(documentId: Long, text: String, sectionIndex: Int?) {
+        viewModelScope.launch {
+            runCatching { study.saveHighlight(documentId, text, sectionIndex) }
+        }
+    }
+
+    fun deleteHighlight(highlight: com.passion.knownow.data.db.HighlightEntity) {
+        viewModelScope.launch { runCatching { study.deleteHighlight(highlight.id) } }
+    }
+
+    /** TTS text is produced only when the reader asks for it, not on every page open. */
+    suspend fun speechText(): String = withContext(Dispatchers.Default) {
+        MarkdownTextExtractor.extract(
+            state.value.sections.joinToString("\n\n") { it.markdown }
+        )
+    }
 
     fun load(id: Long) {
         // Tapping a cross-link while a long page is still parsing must not let the old page
@@ -56,6 +136,16 @@ class ReaderViewModel : ViewModel() {
         )
         val publication = runCatching { db.publicationDao().getById(doc.publicationId) }.getOrNull()
         val slug = publication?.slug
+        val siblings = runCatching {
+            db.documentDao().getAllForPublication(doc.publicationId)
+        }.getOrDefault(emptyList())
+        val siblingIndex = siblings.indexOfFirst { it.id == doc.id }
+        val previousId = if (siblingIndex > 0) siblings[siblingIndex - 1].id else null
+        val nextId = if (siblingIndex >= 0 && siblingIndex < siblings.lastIndex) {
+            siblings[siblingIndex + 1].id
+        } else {
+            null
+        }
 
         val raw = doc.localPath?.let { path ->
             runCatching { File(path).readText() }.getOrDefault("")
@@ -66,6 +156,9 @@ class ReaderViewModel : ViewModel() {
                 document = doc,
                 slug = slug,
                 publicationTitle = publication?.title,
+                publicationDocuments = siblings,
+                previousId = previousId,
+                nextId = nextId,
                 missing = true,
                 loading = false,
             )
@@ -84,13 +177,14 @@ class ReaderViewModel : ViewModel() {
         }.getOrDefault("")
 
         val sections = runCatching { MarkdownToc.sections(body) }.getOrDefault(emptyList())
-        val spoken = runCatching { MarkdownTextExtractor.extract(body) }.getOrDefault("")
         return ReaderUiState(
             document = doc,
             sections = sections,
-            plainText = spoken,
             slug = slug,
             publicationTitle = publication?.title,
+            publicationDocuments = siblings,
+            previousId = previousId,
+            nextId = nextId,
             loading = false,
         )
     }
