@@ -17,6 +17,10 @@
 > aggregate pages correctly, status bar is transparent/edge-to-edge, and back navigation uses
 > predictive-back shrink/expand transitions.
 >
+> **Predictive back progress (v0.6.2):** gesture back now seeks the real page transitions, so the
+> current page slides and shrinks toward the swiped edge while the previous page expands back to
+> full size as the finger moves.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

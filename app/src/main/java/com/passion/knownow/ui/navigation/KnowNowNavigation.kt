@@ -7,16 +7,23 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigationevent.NavigationEvent
 import android.provider.Settings
 import com.passion.knownow.ui.screens.AboutScreen
 import com.passion.knownow.ui.screens.BookmarksScreen
@@ -87,9 +94,8 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                 slideOutHorizontally(tween(navDuration)) { -it / 8 } +
                 scaleOut(tween(navDuration), targetScale = 0.98f)
         },
-        // Back is driven by the system predictive-back gesture in Navigation Compose.
-        // The outgoing page slides right and shrinks while the previous page expands
-        // from slightly smaller to fill the screen as the gesture completes.
+        // Non-gesture back (back button / three-button navigation): the outgoing page
+        // slides away and shrinks while the previous page grows back into place.
         popEnterTransition = {
             fadeIn(tween(if (reduceMotion) 0 else 220)) +
                 slideInHorizontally(tween(navDuration)) { -it / 6 } +
@@ -108,8 +114,33 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     transformOrigin = TransformOrigin(1f, 0.5f),
                 )
         },
+        // Predictive back: these transitions are seeked directly by the system gesture,
+        // so every pixel of the drag maps to the animation progress.
+        predictivePopEnterTransition = predictivePopEnter@ {
+            // The previous page is revealed underneath and expands back to full size.
+            scaleIn(
+                animationSpec = tween(navDuration),
+                initialScale = 0.9f,
+                transformOrigin = TransformOrigin(0f, 0.5f),
+            )
+        },
+        predictivePopExitTransition = predictivePopExit@ { swipeEdge ->
+            // Swiping from the left sends the page right; a right-edge gesture mirrors it.
+            val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
+            slideOutHorizontally(tween(navDuration)) { width ->
+                (width * direction).toInt()
+            } +
+                scaleOut(
+                    animationSpec = tween(navDuration),
+                    targetScale = 0.9f,
+                    transformOrigin = TransformOrigin(
+                        pivotFractionX = if (direction > 0f) 1f else 0f,
+                        pivotFractionY = 0.5f,
+                    ),
+                )
+        },
     ) {
-            composable(Routes.HOME) {
+            page(Routes.HOME) {
                 LibraryScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onBrowse = { navController.navigateToTab(Routes.DISCOVER) },
@@ -118,20 +149,20 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
                 )
             }
-            composable(Routes.DISCOVER) {
+            page(Routes.DISCOVER) {
                 DiscoverScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                 )
             }
-            composable(Routes.LIBRARY) {
+            page(Routes.LIBRARY) {
                 OfflineScreen(
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
                     onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
                 )
             }
-            composable(Routes.YOU) {
+            page(Routes.YOU) {
                 YouScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenStorage = { navController.navigate(Routes.STORAGE) },
@@ -143,10 +174,10 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenHighlights = { navController.navigate(Routes.HIGHLIGHTS) },
                 )
             }
-            composable(Routes.DOWNLOADS) {
+            page(Routes.DOWNLOADS) {
                 DownloadsScreen(onBack = { navController.popBackStack() })
             }
-            composable(Routes.READER) { entry ->
+            page(Routes.READER) { entry ->
                 val id = entry.arguments?.getString("documentId")?.toLongOrNull() ?: 0L
                 ReaderScreen(
                     documentId = id,
@@ -155,7 +186,7 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenTopic = { topicId -> navController.navigate(Routes.topic(topicId)) },
                 )
             }
-            composable(Routes.TOPIC) { entry ->
+            page(Routes.TOPIC) { entry ->
                 val id = entry.arguments?.getString("publicationId")?.toLongOrNull() ?: 0L
                 TopicScreen(
                     publicationId = id,
@@ -163,42 +194,66 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenDocument = { docId -> navController.navigate(Routes.reader(docId)) },
                 )
             }
-            composable(Routes.SEARCH) {
+            page(Routes.SEARCH) {
                 SearchScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
-            composable(Routes.SETTINGS) {
+            page(Routes.SETTINGS) {
                 SettingsScreen(onBackClick = { navController.popBackStack() })
             }
-            composable(Routes.STORAGE) {
+            page(Routes.STORAGE) {
                 StorageScreen(
                     onBackClick = { navController.popBackStack() },
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
                 )
             }
-            composable(Routes.NOTES) {
+            page(Routes.NOTES) {
                 NotesScreen(
                     onBackClick = { navController.popBackStack() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
-            composable(Routes.BOOKMARKS) {
+            page(Routes.BOOKMARKS) {
                 BookmarksScreen(
                     onBackClick = { navController.popBackStack() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
-            composable(Routes.HIGHLIGHTS) {
+            page(Routes.HIGHLIGHTS) {
                 HighlightsScreen(
                     onBackClick = { navController.popBackStack() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
-            composable(Routes.ABOUT) {
+            page(Routes.ABOUT) {
                 AboutScreen(onBackClick = { navController.popBackStack() })
             }
         }
+}
+
+/**
+ * Paints every destination on its own opaque surface. During the predictive-back transition the
+ * outgoing and incoming pages are rendered as separate layers, so without this each page's
+ * content would show through the other while they slide and scale.
+ */
+@Composable
+private fun NavPage(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        content()
+    }
+}
+
+private fun NavGraphBuilder.page(
+    route: String,
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(route) { entry ->
+        NavPage { content(entry) }
+    }
 }
 
 fun NavHostController.navigateToTab(route: String) {
