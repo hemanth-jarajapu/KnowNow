@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.passion.knownow.core.rendering.ColumnAlignment
 import com.passion.knownow.core.rendering.TableKind
 import com.passion.knownow.core.rendering.TableModel
+import com.passion.knownow.ui.theme.JetBrainsMono
 import kotlin.math.max
 
 /**
@@ -76,10 +79,10 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = scheme.surface,
-            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
+            color = scheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.6f)),
         ) {
-            Column(Modifier.padding(vertical = 6.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 if (model.caption != null || columns > 2) {
                     TableBar(
                         model = model,
@@ -195,23 +198,23 @@ private fun PropertiesBody(model: TableModel, rows: List<List<String>>) {
     rows.forEachIndexed { index, row ->
         val label = row.firstOrNull().orEmpty()
         val value = row.getOrNull(1).orEmpty()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.22f) else Color.Transparent)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            InlineMarkdownText(
-                markdown = label.ifBlank { "—" },
-                style = MaterialTheme.typography.titleSmall,
-                color = if (label.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(LABEL_WEIGHT),
-            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                InlineMarkdownText(
+                    markdown = label.ifBlank { "—" },
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                    color = if (label.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(LABEL_WEIGHT),
+                )
             Spacer(Modifier.width(10.dp))
-            InlineMarkdownText(
+            ExpandableCell(
                 markdown = value.ifBlank { "—" },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
@@ -231,13 +234,13 @@ private fun PropertiesBody(model: TableModel, rows: List<List<String>>) {
 private fun ListBody(rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
     rows.forEachIndexed { index, row ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.22f) else Color.Transparent)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(if (index % 2 == 1) scheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
             Text(
                 "•",
                 style = MaterialTheme.typography.bodyMedium,
@@ -256,21 +259,21 @@ private fun ListBody(rows: List<List<String>>) {
 @Composable
 private fun StackedBody(model: TableModel, rows: List<List<String>>) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEachIndexed { index, row ->
             val title = row.firstOrNull().orEmpty().ifBlank { "Row ${index + 1}" }
             val descriptionIndex = descriptionColumn(model)
             val typeIndex = typeColumn(model)
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = scheme.surfaceVariant.copy(alpha = 0.28f),
+                color = scheme.surfaceVariant.copy(alpha = 0.45f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         InlineMarkdownText(
                             markdown = title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
                             color = scheme.onSurface,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -278,7 +281,7 @@ private fun StackedBody(model: TableModel, rows: List<List<String>>) {
                         )
                         typeIndex?.let { column ->
                             val value = row.getOrNull(column).orEmpty()
-                            if (value.isNotBlank() && value.lowercase() !in setOf("string", "—", "-")) {
+                            if (value.isNotBlank() && value.lowercase() !in setOf("—", "-")) {
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
                                     shape = RoundedCornerShape(7.dp),
@@ -299,7 +302,7 @@ private fun StackedBody(model: TableModel, rows: List<List<String>>) {
                         if (column == 0 || column == typeIndex || value.isBlank()) return@forEachIndexed
                         if (column == descriptionIndex) {
                             Spacer(Modifier.height(4.dp))
-                            InlineMarkdownText(
+                            ExpandableCell(
                                 markdown = value,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurface,
@@ -426,6 +429,34 @@ private fun copyTable(context: Context, model: TableModel) {
 private const val LABEL_WEIGHT = 0.42f
 private const val VALUE_WEIGHT = 0.58f
 private const val MAX_TABLE_ROWS = 120
+
+@Composable
+private fun ExpandableCell(
+    markdown: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val collapsible = markdown.length > 500
+    var expanded by rememberSaveable(markdown) { mutableStateOf(false) }
+    Column(modifier) {
+        InlineMarkdownText(
+            markdown = markdown,
+            style = style,
+            color = color,
+            maxLines = if (expanded || !collapsible) Int.MAX_VALUE else 10,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (collapsible) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+            ) {
+                Text(if (expanded) "Show less" else "Show all")
+            }
+        }
+    }
+}
 
 private fun descriptionColumn(model: TableModel): Int? =
     model.header.indexOfFirst { header ->

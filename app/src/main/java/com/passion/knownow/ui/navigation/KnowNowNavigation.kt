@@ -35,13 +35,13 @@ import com.passion.knownow.ui.screens.TopicScreen
 import com.passion.knownow.ui.screens.YouScreen
 
 object Routes {
-    const val LIBRARY = "library"
+    const val HOME = "home"
     const val DISCOVER = "discover"
-    const val OFFLINE = "offline"
+    const val LIBRARY = "library"
+    const val SEARCH = "search"
     const val YOU = "you"
 
     const val DOWNLOADS = "downloads"
-    const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val STORAGE = "storage"
     const val NOTES = "notes"
@@ -55,7 +55,7 @@ object Routes {
     const val TOPIC = "topic/{publicationId}"
     fun topic(publicationId: Long) = "topic/$publicationId"
 
-    val topLevel = setOf(LIBRARY, DISCOVER, OFFLINE, YOU)
+    val topLevel = setOf(HOME, DISCOVER, LIBRARY, SEARCH, YOU)
 }
 
 private const val NAV_ANIM_DURATION = 300
@@ -74,38 +74,48 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
             Settings.Secure.getInt(context.contentResolver, "navigation_mode", 0) == 2
         }.getOrDefault(false)
     }
+    val reduceMotion = remember {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val navDuration = if (reduceMotion) 0 else NAV_ANIM_DURATION
+    val shortDuration = if (reduceMotion) 0 else 200
 
     SwipeBackHost(enabled = canSwipeBack && !gestureNavigation, onBack = { navController.popBackStack() }) {
         NavHost(
             navController = navController,
-            startDestination = Routes.LIBRARY,
+            startDestination = Routes.HOME,
             enterTransition = {
-                fadeIn(tween(NAV_ANIM_DURATION)) +
-                    slideInHorizontally(tween(NAV_ANIM_DURATION)) { it / 5 } +
-                    scaleIn(tween(NAV_ANIM_DURATION), initialScale = 0.97f)
+                fadeIn(tween(navDuration)) +
+                    slideInHorizontally(tween(navDuration)) { it / 5 } +
+                    scaleIn(tween(navDuration), initialScale = 0.97f)
             },
             exitTransition = {
-                fadeOut(tween(200)) +
-                    slideOutHorizontally(tween(NAV_ANIM_DURATION)) { -it / 10 } +
-                    scaleOut(tween(NAV_ANIM_DURATION), targetScale = 0.98f)
+                fadeOut(tween(shortDuration)) +
+                    slideOutHorizontally(tween(navDuration)) { -it / 10 } +
+                    scaleOut(tween(navDuration), targetScale = 0.98f)
             },
             popEnterTransition = {
-                fadeIn(tween(220)) +
-                    slideInHorizontally(tween(NAV_ANIM_DURATION)) { -it / 7 } +
-                    scaleIn(tween(NAV_ANIM_DURATION), initialScale = 0.96f)
+                fadeIn(tween(if (reduceMotion) 0 else 220)) +
+                    slideInHorizontally(tween(navDuration)) { -it / 7 } +
+                    scaleIn(tween(navDuration), initialScale = 0.96f)
             },
             popExitTransition = {
-                fadeOut(tween(NAV_ANIM_DURATION)) +
-                    slideOutHorizontally(tween(NAV_ANIM_DURATION)) { it } +
-                    scaleOut(tween(NAV_ANIM_DURATION), targetScale = 0.92f)
+                fadeOut(tween(navDuration)) +
+                    slideOutHorizontally(tween(navDuration)) { it } +
+                    scaleOut(tween(navDuration), targetScale = 0.92f)
             },
         ) {
-            composable(Routes.LIBRARY) {
+            composable(Routes.HOME) {
                 LibraryScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onBrowse = { navController.navigateToTab(Routes.DISCOVER) },
-                    onSearch = { navController.navigate(Routes.SEARCH) },
-                    onOpenOffline = { navController.navigateToTab(Routes.OFFLINE) },
+                    onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
                     onOpenNotes = { navController.navigate(Routes.NOTES) },
                     onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
                 )
@@ -115,14 +125,13 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
-                    onSearch = { navController.navigate(Routes.SEARCH) },
                 )
             }
-            composable(Routes.OFFLINE) {
+            composable(Routes.LIBRARY) {
                 OfflineScreen(
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
-                    onDiscover = { navController.navigate(Routes.DISCOVER) },
+                    onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
                 )
             }
             composable(Routes.YOU) {
@@ -131,7 +140,7 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenStorage = { navController.navigate(Routes.STORAGE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                    onOpenOffline = { navController.navigate(Routes.OFFLINE) },
+                    onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
                     onOpenNotes = { navController.navigate(Routes.NOTES) },
                     onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
                     onOpenHighlights = { navController.navigate(Routes.HIGHLIGHTS) },
@@ -159,7 +168,6 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
             }
             composable(Routes.SEARCH) {
                 SearchScreen(
-                    onBackClick = { navController.popBackStack() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }

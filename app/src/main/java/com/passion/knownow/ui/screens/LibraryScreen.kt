@@ -68,7 +68,6 @@ import java.util.Locale
 fun LibraryScreen(
     onOpenDocument: (Long) -> Unit,
     onBrowse: () -> Unit,
-    onSearch: () -> Unit,
     onOpenOffline: () -> Unit,
     onOpenNotes: () -> Unit,
     onOpenBookmarks: () -> Unit,
@@ -89,30 +88,12 @@ fun LibraryScreen(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        SimpleDateFormat("EEEE", Locale.US).format(Date()).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        "Library",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Surface(
-                    onClick = onSearch,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp,
-                ) {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = "Search",
-                        modifier = Modifier.padding(12.dp).size(22.dp),
-                    )
-                }
+                Text(
+                    "Home",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
 
@@ -135,15 +116,6 @@ fun LibraryScreen(
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile(
-                    icon = Icons.Filled.DownloadDone,
-                    value = state.topicCount.toString(),
-                    label = if (state.topicCount == 1) "Topic offline" else "Topics offline",
-                    subLabel = "${com.passion.knownow.ui.components.formatCount(state.documentCount)} pages",
-                    tint = Mint,
-                    onClick = onOpenOffline,
-                    modifier = Modifier.weight(1f),
-                )
                 ShortcutTile(
                     icon = Icons.Filled.BookmarkBorder,
                     value = state.bookmarkCount.toString(),
@@ -179,7 +151,7 @@ fun LibraryScreen(
                 EmptyState(
                     title = "Your shelf is empty",
                     body = "Download a topic from Discover and its pages will be readable here, offline.",
-                    actionLabel = "Browse catalog",
+                    actionLabel = "Browse Discover",
                     onAction = onBrowse,
                 )
             }
@@ -188,7 +160,7 @@ fun LibraryScreen(
                 EmptyState(
                     title = "Nothing opened yet",
                     body = "${state.documentCount} pages are ready on this device. Pick one to start reading.",
-                    actionLabel = "Open offline shelf",
+                    actionLabel = "Open library",
                     onAction = onOpenOffline,
                 )
             }
@@ -264,24 +236,9 @@ private fun RecentDocRowCard(row: RecentDocRow, onClick: () -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
-            Modifier.padding(14.dp),
+            Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    row.title.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     row.title,
@@ -315,12 +272,6 @@ private fun RecentDocRowCard(row: RecentDocRow, onClick: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

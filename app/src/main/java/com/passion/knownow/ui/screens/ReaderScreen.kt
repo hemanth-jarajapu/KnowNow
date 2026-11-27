@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -54,10 +56,13 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -216,6 +221,32 @@ fun ReaderScreen(
     }
 
     var bookmarked by remember(documentId) { mutableStateOf(false) }
+    val onlineUrl = doc?.canonicalUrl
+        ?: doc?.let { d -> state.slug?.let { DocNormalizer.webUrl(it, d.relativePath) } }
+
+    fun toggleTts() {
+        val engine = tts ?: return
+        if (speaking) {
+            remainingUtterances.set(0)
+            runCatching { engine.stop() }
+            speaking = false
+        } else {
+            scope.launch {
+                val chunks = runCatching {
+                    MarkdownTextExtractor.chunks(vm.speechText())
+                }.getOrDefault(emptyList())
+                if (chunks.isEmpty()) return@launch
+                remainingUtterances.set(chunks.size)
+                chunks.forEachIndexed { index, chunk ->
+                    val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                    runCatching {
+                        engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
+                    }
+                }
+                speaking = true
+            }
+        }
+    }
     LaunchedEffect(documentId) {
         vm.observeBookmarked(documentId).collect { bookmarked = it }
     }
@@ -265,6 +296,7 @@ fun ReaderScreen(
 
     var showToc by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var readerMenu by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var showHighlights by remember { mutableStateOf(false) }
@@ -354,11 +386,11 @@ fun ReaderScreen(
         // A little more air between blocks than the library default of 2dp, and a wider
         // list indent so wrapped list items stay visually inside their bullet.
         val mdPadding = markdownPadding(
-            block = 5.dp,
-            list = 6.dp,
-            listItemTop = 3.dp,
-            listItemBottom = 3.dp,
-            listIndent = 12.dp,
+            block = 8.dp,
+            list = 8.dp,
+            listItemTop = 5.dp,
+            listItemBottom = 5.dp,
+            listIndent = 14.dp,
         )
         val mdComponents = remember {
             markdownComponents(
@@ -471,9 +503,9 @@ fun ReaderScreen(
                             start = 22.dp,
                             end = 22.dp,
                             top = topInset + 72.dp,
-                            bottom = navBarBottom + 104.dp,
+                            bottom = navBarBottom + 96.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
                             Column {
@@ -500,17 +532,7 @@ fun ReaderScreen(
                                 if (meta.isNotEmpty()) {
                                     Text(meta, style = typography.bodySmall, color = palette.muted)
                                 }
-                                Spacer(Modifier.height(10.dp))
-                                LinearProgressIndicator(
-                                    progress = {
-                                        if (sections.isEmpty()) 0f
-                                        else progressIndex.toFloat() / sections.size
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
-                                    color = palette.accent,
-                                    trackColor = palette.muted.copy(alpha = 0.15f),
-                                )
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(8.dp))
                             }
                         }
 
@@ -523,7 +545,7 @@ fun ReaderScreen(
                                 HtmlTableParser.splitSegments(section.markdown)
                             }
                             Column(Modifier.fillMaxWidth()) {
-                                if (index > 0) Spacer(Modifier.height(14.dp))
+                                if (index > 0) Spacer(Modifier.height(20.dp))
                                 Column {
                                     parts.forEach { seg ->
                                             when (seg) {
@@ -536,7 +558,10 @@ fun ReaderScreen(
                                                         components = mdComponents,
                                                     )
                                                 }
-                                                is Segment.Table -> AdaptiveTable(seg.model)
+                                                is Segment.Table -> AdaptiveTable(
+                                                    model = seg.model,
+                                                    modifier = Modifier.padding(vertical = 8.dp),
+                                                )
                                             }
                                         }
                                     }
@@ -589,6 +614,24 @@ fun ReaderScreen(
                             IconButton(onClick = onBackClick) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
+                            IconButton(
+                                enabled = state.previousId != null,
+                                onClick = { state.previousId?.let(onOpenDocument) },
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.NavigateBefore,
+                                    contentDescription = "Previous page",
+                                )
+                            }
+                            IconButton(
+                                enabled = state.nextId != null,
+                                onClick = { state.nextId?.let(onOpenDocument) },
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.NavigateNext,
+                                    contentDescription = "Next page",
+                                )
+                            }
                             Text(
                                 doc?.title.orEmpty(),
                                 style = typography.titleSmall,
@@ -596,48 +639,62 @@ fun ReaderScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(onClick = {
-                                vm.setBookmarked(documentId, !bookmarked)
-                            }) {
-                                Icon(
-                                    if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                    contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
-                                    tint = if (bookmarked) palette.accent else palette.text,
-                                )
-                            }
-                            IconButton(onClick = { showSearch = true }) {
-                                Icon(Icons.Filled.Search, contentDescription = "Search this page")
-                            }
-                            IconButton(onClick = {
-                                val engine = tts ?: return@IconButton
-                                if (speaking) {
-                                    remainingUtterances.set(0)
-                                    runCatching { engine.stop() }
-                                    speaking = false
-                                } else {
-                                    // A page can be longer than one utterance; queue readable
-                                    // chunks so the whole page plays and Stop cuts in promptly.
-                                    scope.launch {
-                                        val chunks = runCatching {
-                                            MarkdownTextExtractor.chunks(vm.speechText())
-                                        }.getOrDefault(emptyList())
-                                        if (chunks.isEmpty()) return@launch
-                                        remainingUtterances.set(chunks.size)
-                                        chunks.forEachIndexed { index, chunk ->
-                                            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                                            runCatching {
-                                                engine.speak(chunk, mode, Bundle(), "knownow-$documentId-$index")
-                                            }
-                                        }
-                                        speaking = true
+                            Box {
+                                IconButton(onClick = { readerMenu = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Reader actions")
+                                }
+                                DropdownMenu(
+                                    expanded = readerMenu,
+                                    onDismissRequest = { readerMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (bookmarked) "Remove bookmark" else "Bookmark") },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            readerMenu = false
+                                            vm.setBookmarked(documentId, !bookmarked)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Search this page") },
+                                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                        onClick = {
+                                            readerMenu = false
+                                            showSearch = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (speaking) "Stop reading" else "Read aloud") },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (speaking) Icons.Filled.PauseCircle
+                                                else Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            readerMenu = false
+                                            toggleTts()
+                                        },
+                                    )
+                                    onlineUrl?.let { url ->
+                                        DropdownMenuItem(
+                                            text = { Text("Open online") },
+                                            leadingIcon = {
+                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                readerMenu = false
+                                                openExternally(context, url)
+                                            },
+                                        )
                                     }
                                 }
-                            }) {
-                                Icon(
-                                    if (speaking) Icons.Filled.PauseCircle
-                                    else Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = if (speaking) "Stop reading" else "Read aloud",
-                                )
                             }
                         }
                             val chromeProgress = if (sections.isEmpty()) 0f else {
@@ -662,72 +719,27 @@ fun ReaderScreen(
                     Surface(
                         color = palette.background,
                         contentColor = palette.text,
-                        shadowElevation = 12.dp,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        shadowElevation = 8.dp,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                     ) {
-                        Column {
-                            val previousId = state.previousId
-                            val nextId = state.nextId
-                            if (previousId != null || nextId != null) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TextButton(
-                                        enabled = previousId != null,
-                                        onClick = { previousId?.let(onOpenDocument) },
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Previous")
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    TextButton(
-                                        enabled = nextId != null,
-                                        onClick = { nextId?.let(onOpenDocument) },
-                                    ) {
-                                        Text("Next")
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
-                                ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
-                                ReaderAction(
-                                    Icons.AutoMirrored.Filled.NoteAdd,
-                                    if (notes.isEmpty()) "Note" else "Notes (${notes.size})",
-                                ) { showNotes = true }
-                                ReaderAction(
-                                    Icons.Filled.Highlight,
-                                    if (highlights.isEmpty()) "Highlight" else "Marks (${highlights.size})",
-                                ) { showHighlights = true }
-                                val onlineUrl = doc?.canonicalUrl
-                                    ?: doc?.let { d ->
-                                        state.slug?.let { DocNormalizer.webUrl(it, d.relativePath) }
-                                    }
-                                onlineUrl?.let { url ->
-                                    ReaderAction(Icons.AutoMirrored.Filled.OpenInNew, "Online") {
-                                        openExternally(context, url)
-                                    }
-                                }
-                            }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
+                            ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
+                            ReaderAction(
+                                Icons.AutoMirrored.Filled.NoteAdd,
+                                if (notes.isEmpty()) "Note" else "Notes (${notes.size})",
+                            ) { showNotes = true }
+                            ReaderAction(
+                                Icons.Filled.Highlight,
+                                if (highlights.isEmpty()) "Highlight" else "Highlights (${highlights.size})",
+                            ) { showHighlights = true }
                         }
                     }
                 }
@@ -842,7 +854,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showToc = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Contents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -966,10 +978,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
             ModalBottomSheet(
                 onDismissRequest = { showSearch = false },
-                sheetState = rememberBottomSheetState(
-                    initialValue = SheetValue.Hidden,
-                    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-                ),
+                sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
             ) {
                 Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                     Text("Search this page", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1038,7 +1047,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showType = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Reading style", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1113,7 +1122,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showNotes = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         ) {
             NoteSheet(
                 notes = notes,
@@ -1151,7 +1160,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showHighlights = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1351,11 +1360,15 @@ private fun String.toAnchorSlug(): String = lowercase()
 
 /** A short, single-line window around the first match for the in-page search sheet. */
 private fun String.matchSnippet(query: String, radius: Int = 100): String {
+    val link = Regex("""\[([^\]]+)]\([^)]*\)""")
     val index = indexOf(query, ignoreCase = true)
-    if (index < 0) return replace(Regex("\\s+"), " ").trim().take(radius * 2)
+    if (index < 0) {
+        return replace(link, "$1").replace(Regex("\\s+"), " ").trim().take(radius * 2)
+    }
     val start = (index - radius).coerceAtLeast(0)
     val end = (index + query.length + radius).coerceAtMost(length)
     val body = substring(start, end)
+        .replace(link, "$1")
         .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s+"), "")
         .replace(Regex("(?m)^\\s*[-*+]\\s+"), "• ")
         .replace(Regex("[`*_~]+"), "")

@@ -165,6 +165,14 @@ class DownloadRepository(
         pump()
     }
 
+    /** Recreates queued work after the metered-network preference changes. */
+    suspend fun requeueQueuedForNetworkChange() {
+        db.downloadTaskDao().getQueued().forEach { task ->
+            workManager.cancelUniqueWork(tag(task.id))
+            enqueueTask(task, ExistingWorkPolicy.REPLACE)
+        }
+    }
+
     suspend fun cancelAll() {
         db.downloadTaskDao().getActive().forEach { cancelTask(it) }
         mutex.withLock { inFlight.clear() }

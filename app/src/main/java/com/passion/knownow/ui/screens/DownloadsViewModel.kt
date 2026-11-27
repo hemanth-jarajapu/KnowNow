@@ -20,7 +20,9 @@ data class DownloadsUiState(
     val onWifi: Boolean = true,
 ) {
     val active: List<DownloadTaskEntity> get() = tasks.filter { it.state in DownloadState.active }
-    val finished: List<DownloadTaskEntity> get() = tasks.filter { it.state !in DownloadState.active }
+    val finished: List<DownloadTaskEntity> get() = tasks
+        .filter { it.state !in DownloadState.active }
+        .sortedByDescending { it.updatedAt }
     val completedUnits: Int get() = active.sumOf { it.completed }
     val totalUnits: Int get() = active.sumOf { it.total }
     val fraction: Float

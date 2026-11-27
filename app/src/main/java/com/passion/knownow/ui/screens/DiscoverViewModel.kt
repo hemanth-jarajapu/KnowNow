@@ -30,6 +30,7 @@ data class DiscoverUiState(
     val publications: List<PublicationEntity> = emptyList(),
     val tasks: Map<Long, DownloadTaskEntity> = emptyMap(),
     val selection: Set<Long> = emptySet(),
+    val selectionEnabled: Boolean = false,
     val syncing: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
@@ -42,7 +43,7 @@ data class DiscoverUiState(
     /** One-line "what is this about" hints, filled as topics are previewed. */
     val hints: Map<Long, TopicHint> = emptyMap(),
 ) {
-    val selectionMode: Boolean get() = selection.isNotEmpty()
+    val selectionMode: Boolean get() = selectionEnabled || selection.isNotEmpty()
     val visiblePublications: List<PublicationEntity>
         get() = if (query.isBlank()) publications
         else publications.filter {
@@ -58,6 +59,7 @@ data class TopicHint(val summary: String?, val pageCount: Int)
 private data class DiscoverInput(
     val selectedRelease: String? = null,
     val selection: Set<Long> = emptySet(),
+    val selectionEnabled: Boolean = false,
     val syncing: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
@@ -108,6 +110,7 @@ class DiscoverViewModel : ViewModel() {
             publications = pubs,
             tasks = tasks.associateBy { it.publicationId },
             selection = input.selection,
+            selectionEnabled = input.selectionEnabled,
             syncing = input.syncing,
             loading = input.loading,
             error = input.error,
@@ -171,7 +174,7 @@ class DiscoverViewModel : ViewModel() {
     fun selectRelease(name: String) {
         if (_input.value.selectedRelease == name && state.value.publications.isNotEmpty()) return
         _input.update {
-            it.copy(selectedRelease = name, loading = true, error = null, selection = emptySet(), detailId = null)
+            it.copy(selectedRelease = name, loading = true, error = null, selection = emptySet(), selectionEnabled = false, detailId = null)
         }
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
@@ -192,16 +195,20 @@ class DiscoverViewModel : ViewModel() {
     fun toggleSelection(id: Long) {
         _input.update { current ->
             val next = if (id in current.selection) current.selection - id else current.selection + id
-            current.copy(selection = next)
+            current.copy(selection = next, selectionEnabled = true)
         }
     }
 
     fun startSelection(id: Long) {
-        _input.update { it.copy(selection = it.selection + id) }
+        _input.update { it.copy(selection = it.selection + id, selectionEnabled = true) }
+    }
+
+    fun enableSelection() {
+        _input.update { it.copy(selectionEnabled = true) }
     }
 
     fun clearSelection() {
-        _input.update { it.copy(selection = emptySet()) }
+        _input.update { it.copy(selection = emptySet(), selectionEnabled = false) }
     }
 
     /** Opens the preview sheet and starts reading that topic's table of contents. */
@@ -270,6 +277,16 @@ class DiscoverViewModel : ViewModel() {
                 .onFailure { e -> _input.update { it.copy(error = e.message ?: "Download failed") } }
         }
         clearSelection()
+    }
+
+    /** Enqueues every topic in the selected release that is not already offline. */
+    fun downloadAllInRelease() {
+        val pending = state.value.publications.filter { it.status != "READY" }
+        if (pending.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { downloads.enqueue(pending) }
+                .onFailure { e -> _input.update { it.copy(error = e.message ?: "Download failed") } }
+        }
     }
 
     fun refresh(pub: PublicationEntity) {

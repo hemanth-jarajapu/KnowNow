@@ -1,6 +1,7 @@
 package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -35,9 +38,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,6 +122,13 @@ fun OfflineScreen(
     val topicFilter by vm.topicFilter.collectAsStateWithLifecycle()
 
     val effectiveFilter = topicFilter?.takeIf { id -> state.topics.any { it.id == id } }
+    var expandedTopics by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    LaunchedEffect(state.topics) {
+        if (expandedTopics.isEmpty() && state.topics.isNotEmpty()) {
+            val first = state.topics.first()
+            if (first.docCount <= 100) expandedTopics = setOf(first.id)
+        }
+    }
     LaunchedEffect(state.topics, topicFilter) {
         if (topicFilter != null && state.topics.none { it.id == topicFilter }) {
             vm.setTopicFilter(null)
@@ -128,8 +142,7 @@ fun OfflineScreen(
     ) {
         item {
             Column {
-                Text("OFFLINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text("Your offline library", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                Text("Library", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
                     if (state.docs.isEmpty()) {
                         "Nothing downloaded yet"
@@ -153,10 +166,11 @@ fun OfflineScreen(
         } else if (state.docs.isEmpty()) {
             item {
                 EmptyState(
-                    title = "No offline pages yet",
-                    body = "Pick a topic in Discover and download it. It will show up here, ready to read on a plane.",
-                    actionLabel = "Browse topics",
+                    title = "Your library is empty",
+                    body = "Download a topic in Discover and its pages will be readable here, offline.",
+                    actionLabel = "Browse Discover",
                     onAction = onDiscover,
+                    icon = Icons.Filled.DownloadDone,
                 )
             }
         } else {
@@ -224,29 +238,62 @@ fun OfflineScreen(
             } else {
                 val grouped = state.docs.groupBy { it.topicId }
                 grouped.forEach { (topicId, docs) ->
-                    val topicTitle = docs.first().topicTitle
+                    val topic = state.topics.firstOrNull { it.id == topicId }
+                    val expanded = topicId in expandedTopics
                     item(key = "header-$topicId") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         ) {
-                            Text(
-                                topicTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "${docs.size} pages",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenTopic(topicId) }
+                                ) {
+                                    Text(
+                                        topic?.title ?: docs.first().topicTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        buildString {
+                                            append(com.passion.knownow.ui.components.formatCount(topic?.docCount ?: docs.size))
+                                            append(if ((topic?.docCount ?: docs.size) == 1) " page" else " pages")
+                                            val bytes = topic?.totalBytes ?: 0L
+                                            if (bytes > 0) append(" · ${com.passion.knownow.ui.components.formatBytes(bytes)}")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    expandedTopics = if (expanded) {
+                                        expandedTopics - topicId
+                                    } else {
+                                        expandedTopics + topicId
+                                    }
+                                }) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = if (expanded) "Collapse topic" else "Expand topic",
+                                        modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
-                    items(docs, key = { it.id }) { doc ->
-                        OfflineDocCard(doc = doc, onClick = { onOpenDocument(doc.id) })
+                    if (expanded) {
+                        items(docs, key = { it.id }) { doc ->
+                            OfflineDocCard(doc = doc, onClick = { onOpenDocument(doc.id) })
+                        }
                     }
                 }
             }
@@ -297,7 +344,7 @@ private fun OfflineDocCard(doc: OfflineDocRow, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -330,13 +377,6 @@ private fun OfflineDocCard(doc: OfflineDocRow, onClick: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }

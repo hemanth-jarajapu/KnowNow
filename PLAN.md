@@ -1,15 +1,20 @@
 # KnowNow — Android App Plan
 
-> **Implementation status (v0.5.0):** Phases 0–6 of the review are implemented:
+> **Implementation status (v0.6.0):** Phases 0–6 of the review are implemented:
 > reliable download queue with foreground progress and missing-page tracking, upstream-removal
 > protection and storage management, encrypted token and backup exclusions, study/search
 > repositories, reader prev/next + topic contents + in-page search, relevance-oriented search,
 > orphan-note reattachment, highlight editing, version catalog, CI, narrower R8 rules and
 > exported Room schemas. Remaining ideas are listed at the end of this file.
 >
+> **UX overhaul (v0.6.0):** five-tab navigation (Discover · Library · Home · Search · You),
+> release dropdown and whole-release download, collapsible Library/Topic groups, grouped
+> Settings/You, feature-specific empty states, clean list rows without alphabet avatars,
+> adaptive table spacing/collapsing and a reader overflow menu with reduced-motion-aware navigation.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
-> full string externalization, and a custom WorkerFactory/AppContainer if the dependency graph
-> grows beyond the current manual composition root.
+> full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
+> if the dependency graph grows beyond the current manual composition root.
 
 
 ## 0. Feasibility verdict

@@ -27,17 +27,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.core.parsing.PreviewEntry
@@ -81,10 +87,11 @@ fun DiscoverScreen(
     onOpenDocument: (Long) -> Unit,
     onOpenTopic: (Long) -> Unit,
     onOpenDownloads: () -> Unit,
-    onSearch: () -> Unit,
 ) {
     val vm: DiscoverViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    var releaseMenu by remember { mutableStateOf(false) }
+    var showDownloadAll by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         if (state.selectionMode) {
@@ -95,33 +102,54 @@ fun DiscoverScreen(
             )
         } else {
             DiscoverHeader(
-                onSearch = onSearch,
-                onDownloads = onOpenDownloads,
+                onOpenDownloads = onOpenDownloads,
+                onSelectTopics = vm::enableSelection,
+                onDownloadAll = { showDownloadAll = true },
+                onRefresh = vm::syncReleases,
             )
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(state.releases, key = { it.name }) { release ->
-                FilterChip(
-                    selected = release.name == state.selectedRelease,
-                    onClick = { vm.selectRelease(release.name) },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(release.displayName)
-                            if (release.isLatest) {
-                                Spacer(Modifier.width(4.dp))
-                                Text("•", color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                )
+        val selectedRelease = state.releases.firstOrNull { it.name == state.selectedRelease }
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            OutlinedButton(
+                onClick = { releaseMenu = true },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                    Text(
+                        selectedRelease?.displayName ?: "Choose a release",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (selectedRelease?.isLatest == true) {
+                        Text(
+                            "Latest release",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(
+                expanded = releaseMenu,
+                onDismissRequest = { releaseMenu = false },
+            ) {
+                state.releases.forEach { release ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (release.isLatest) "${release.displayName} · latest" else release.displayName
+                            )
+                        },
+                        onClick = {
+                            releaseMenu = false
+                            vm.selectRelease(release.name)
+                        },
+                    )
+                }
             }
         }
 
@@ -130,7 +158,7 @@ fun DiscoverScreen(
             onValueChange = vm::setQuery,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             placeholder = { Text("Filter topics") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
@@ -140,25 +168,13 @@ fun DiscoverScreen(
                     }
                 }
             },
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
             singleLine = true,
         )
 
         when {
-            state.syncing && state.publications.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(12.dp))
-                        Text("Syncing releases…", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            state.publications.isEmpty() && state.loading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
+            state.syncing && state.publications.isEmpty() -> DiscoverSkeleton()
+            state.publications.isEmpty() && state.loading -> DiscoverSkeleton()
             else -> {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
@@ -240,6 +256,34 @@ fun DiscoverScreen(
         }
     }
 
+    if (showDownloadAll) {
+        val pending = state.publications.filter { it.status != "READY" }
+        val knownPages = pending.sumOf { state.hints[it.id]?.pageCount ?: 0 }
+        AlertDialog(
+            onDismissRequest = { showDownloadAll = false },
+            title = { Text("Download the entire release?") },
+            text = {
+                Text(
+                    buildString {
+                        append("This queues ${pending.size} topics")
+                        if (knownPages > 0) append(" ($knownPages pages known so far)")
+                        append(". Large releases can take a long time and a lot of storage. ")
+                        append("You can pause or cancel the queue at any time.")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDownloadAll = false
+                    vm.downloadAllInRelease()
+                }) { Text("Download all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadAll = false }) { Text("Cancel") }
+            },
+        )
+    }
+
     state.detailPublication?.let { pub ->
         TopicDetailSheet(
             publication = pub,
@@ -263,7 +307,13 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun DiscoverHeader(onSearch: () -> Unit, onDownloads: () -> Unit) {
+private fun DiscoverHeader(
+    onOpenDownloads: () -> Unit,
+    onSelectTopics: () -> Unit,
+    onDownloadAll: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -273,7 +323,7 @@ private fun DiscoverHeader(onSearch: () -> Unit, onDownloads: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 "Discover",
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
             )
             Text(
@@ -282,11 +332,28 @@ private fun DiscoverHeader(onSearch: () -> Unit, onDownloads: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onSearch) {
-            Icon(Icons.Filled.Search, contentDescription = "Search")
-        }
-        IconButton(onClick = onDownloads) {
-            Icon(Icons.Filled.Download, contentDescription = "Downloads")
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Discover actions")
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Select topics") },
+                    onClick = { menu = false; onSelectTopics() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Download entire release") },
+                    onClick = { menu = false; onDownloadAll() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Downloads") },
+                    onClick = { menu = false; onOpenDownloads() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Refresh releases") },
+                    onClick = { menu = false; onRefresh() },
+                )
+            }
         }
     }
 }
@@ -674,3 +741,33 @@ private fun ContentRow(entry: PreviewEntry) {
 }
 
 private const val PREVIEW_CHUNK = 25
+
+@Composable
+private fun DiscoverSkeleton() {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        repeat(4) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkeletonLine(0.72f, 20.dp)
+                SkeletonLine(0.35f, 12.dp)
+                SkeletonLine(0.95f, 12.dp)
+                SkeletonLine(0.85f, 12.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonLine(widthFraction: Float, height: Dp) {
+    Box(
+        Modifier
+            .fillMaxWidth(widthFraction)
+            .height(height)
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                RoundedCornerShape(6.dp),
+            )
+    )
+}

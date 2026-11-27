@@ -166,6 +166,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAllowMeteredDownloads(enabled: Boolean) {
         viewModelScope.launch {
             dataStore.edit { prefs -> prefs[meteredKey] = enabled.toString() }
+            runCatching { ServiceLocator.downloadRepository.requeueQueuedForNetworkChange() }
         }
     }
 

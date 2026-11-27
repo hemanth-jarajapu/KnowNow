@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Search
@@ -96,6 +97,7 @@ fun BookmarksScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                 EmptyState(
                     title = "No bookmarks yet",
                     body = "Open any page and tap the bookmark icon in the reader bar to keep it here.",
+                    icon = Icons.Filled.BookmarkBorder,
                 )
             }
         } else {

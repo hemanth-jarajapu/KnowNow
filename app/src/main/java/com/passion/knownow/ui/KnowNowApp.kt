@@ -24,7 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -64,9 +66,10 @@ private data class TopLevelDestination(
 )
 
 private val topLevelDestinations = listOf(
-    TopLevelDestination(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
     TopLevelDestination(Routes.DISCOVER, "Discover", Icons.Filled.Explore),
-    TopLevelDestination(Routes.OFFLINE, "Offline", Icons.Filled.DownloadDone),
+    TopLevelDestination(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
+    TopLevelDestination(Routes.HOME, "Home", Icons.Filled.Home),
+    TopLevelDestination(Routes.SEARCH, "Search", Icons.Filled.Search),
     TopLevelDestination(Routes.YOU, "You", Icons.Filled.Person),
 )
 
@@ -104,7 +107,7 @@ private fun AppShell() {
             bottomBar = {
                 if (showChrome && !expanded) {
                     NavigationBar(
-                        containerColor = Color.Transparent,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         tonalElevation = 0.dp,
                     ) {
                         topLevelDestinations.forEach { destination ->
@@ -132,7 +135,7 @@ private fun AppShell() {
             Row(Modifier.fillMaxSize().padding(padding)) {
                 if (showChrome && expanded) {
                     NavigationRail(
-                        containerColor = Color.Transparent,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
                             .statusBarsPadding()
                             .navigationBarsPadding(),
@@ -169,6 +172,7 @@ private fun AppShell() {
                         completed = downloadState.completedUnits,
                         total = downloadState.totalUnits,
                         running = downloadState.isRunning,
+                        waitingForWifi = downloadState.waitingForWifi,
                         onClick = { navController.navigate(Routes.DOWNLOADS) },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -187,6 +191,7 @@ private fun DownloadTrayHost(
     completed: Int,
     total: Int,
     running: Boolean,
+    waitingForWifi: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -201,6 +206,7 @@ private fun DownloadTrayHost(
             completed = completed,
             total = total,
             running = running,
+            waitingForWifi = waitingForWifi,
             onClick = onClick,
         )
     }
@@ -212,29 +218,39 @@ private fun DownloadTray(
     completed: Int,
     total: Int,
     running: Boolean,
+    waitingForWifi: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        shadowElevation = 8.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 4.dp,
     ) {
-        Column(Modifier.width(280.dp)) {
+        Column(Modifier.width(300.dp)) {
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (running) "Downloading" else "Queue paused",
+                        when {
+                            waitingForWifi && !running -> "Waiting for Wi-Fi"
+                            running -> "Downloading"
+                            else -> "Queue paused"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        if (total > 0) "$completed of $total documents" else "Preparing…",
+                        when {
+                            waitingForWifi && !running -> "Enable metered downloads in Settings"
+                            total > 0 -> "$completed of $total pages"
+                            else -> "Preparing…"
+                        },
                         style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
@@ -250,7 +266,7 @@ private fun DownloadTray(
                     .height(3.dp)
                     .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.2f),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
         }
     }

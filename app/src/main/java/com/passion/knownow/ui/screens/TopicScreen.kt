@@ -1,6 +1,8 @@
 package com.passion.knownow.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -41,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +82,12 @@ fun TopicScreen(
     }
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(documents.size) {
+        if (documents.size > 300 && collapsedGroups.isEmpty()) {
+            collapsedGroups = documents.map { it.parentPath.orEmpty() }.toSet()
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
     AppBackground(Modifier.fillMaxSize()) {}
@@ -244,7 +255,9 @@ fun TopicScreen(
                 }
             } else {
                 val titlesByPath = documents.associateBy { it.relativePath }
+                val groupCounts = documents.groupingBy { it.parentPath.orEmpty() }.eachCount()
                 itemsIndexed(documents, key = { _, doc -> doc.id }) { index, doc ->
+                    val groupKey = doc.parentPath.orEmpty()
                     val previous = documents.getOrNull(index - 1)
                     if (index == 0 || previous?.parentPath != doc.parentPath) {
                         val parent = doc.parentPath
@@ -254,15 +267,46 @@ fun TopicScreen(
                                     ?: path.substringBeforeLast('.').replace('-', ' ')
                             }
                         if (parent != null) {
-                            Text(
-                                parent,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
-                            )
+                            val collapsed = groupKey in collapsedGroups
+                            val rotation by animateFloatAsState(if (collapsed) 0f else 180f, label = "group-chevron")
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        collapsedGroups = if (collapsed) {
+                                            collapsedGroups - groupKey
+                                        } else {
+                                            collapsedGroups + groupKey
+                                        }
+                                    }
+                                    .padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    parent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${groupCounts[groupKey] ?: 0} pages",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Icon(
+                                    Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (collapsed) "Expand section" else "Collapse section",
+                                    modifier = Modifier.rotate(rotation),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
-                    DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
+                    if (groupKey.isBlank() || groupKey !in collapsedGroups) {
+                        DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
+                    }
                 }
             }
 
@@ -305,24 +349,9 @@ private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = doc.title.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = doc.title,
@@ -353,11 +382,6 @@ private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
                     )
                 }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

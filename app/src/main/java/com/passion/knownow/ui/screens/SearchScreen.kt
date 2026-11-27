@@ -48,7 +48,7 @@ import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.relativeTime
 
 @Composable
-fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
+fun SearchScreen(onOpenDocument: (Long) -> Unit) {
     val vm: SearchViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
@@ -62,17 +62,14 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBackClick) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = vm::setQuery,
                     modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                    placeholder = { Text("Search everything you've downloaded") },
+                    placeholder = { Text("Search downloaded docs") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
@@ -81,7 +78,7 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     singleLine = true,
                 )
             }
@@ -97,6 +94,7 @@ fun SearchScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                             EmptyState(
                                 title = "Search your docs",
                                 body = "Search reads the full text of every downloaded page. Try a term like 'workflow', 'ACL' or a field name.",
+                                icon = Icons.Filled.Search,
                             )
                         }
                     } else {

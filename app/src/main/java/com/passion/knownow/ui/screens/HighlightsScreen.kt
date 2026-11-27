@@ -106,7 +106,8 @@ fun HighlightsScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
                 EmptyState(
                     title = "No highlights yet",
-                    body = "Save a passage from the reader's Highlights sheet and it will be collected here, with a link back to the page.",
+                    body = "Select text while reading and tap Highlight. Your passages are collected here with a link back to the page.",
+                    icon = Icons.Filled.Highlight,
                 )
             }
         } else {
