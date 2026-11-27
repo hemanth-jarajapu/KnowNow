@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -94,9 +96,10 @@ private data class ReleaseGroup(
     val topics: List<PublicationEntity>,
 )
 
-private data class ReleaseTopicGroup(
+private data class ReleaseOption(
+    val name: String,
     val displayName: String,
-    val topics: List<PublicationEntity>,
+    val topicCount: Int,
 )
 
 /**
@@ -112,14 +115,32 @@ fun OfflineScreen(
     val vm = androidx.lifecycle.viewmodel.compose.viewModel<OfflineViewModel>()
     val state by vm.state.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
-    var selectedTopicId by remember { mutableStateOf<Long?>(null) }
+    var selectedRelease by remember { mutableStateOf<String?>(null) }
+    var collapsedReleases by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val selectedTopic = state.topics.firstOrNull { it.id == selectedTopicId }
-    LaunchedEffect(state.topics) {
-        if (selectedTopicId != null && selectedTopic == null) selectedTopicId = null
+    val releaseOptions = remember(state.releases, state.topics) {
+        val order = (state.releases.map { it.name } + state.topics.map { it.releaseName }).distinct()
+        order.mapNotNull { name ->
+            val count = state.topics.count { it.releaseName == name }
+            if (count == 0) {
+                null
+            } else {
+                ReleaseOption(
+                    name = name,
+                    displayName = state.releases.firstOrNull { it.name == name }?.displayName
+                        ?: name.replaceFirstChar { it.uppercase() },
+                    topicCount = count,
+                )
+            }
+        }
+    }
+    LaunchedEffect(releaseOptions, selectedRelease) {
+        if (selectedRelease != null && releaseOptions.none { it.name == selectedRelease }) {
+            selectedRelease = null
+        }
     }
     val filtered = state.topics.filter { topic ->
-        (selectedTopicId == null || topic.id == selectedTopicId) &&
+        (selectedRelease == null || topic.releaseName == selectedRelease) &&
             (query.isBlank() ||
                 topic.title.contains(query, ignoreCase = true) ||
                 topic.slug.contains(query, ignoreCase = true))
@@ -182,38 +203,61 @@ fun OfflineScreen(
                 item {
                     EmptyState(
                         title = "No topics match",
-                        body = "Clear the search or choose a different topic.",
+                        body = "Clear the search or choose a different release.",
                         actionLabel = "Clear filters",
                         onAction = {
                             query = ""
-                            selectedTopicId = null
+                            selectedRelease = null
                         },
                         icon = Icons.Filled.Search,
                     )
                 }
             } else {
                 groups.forEach { group ->
+                    val collapsed = group.name in collapsedReleases
                     item(key = "release-${group.name}") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            onClick = {
+                                collapsedReleases = if (collapsed) {
+                                    collapsedReleases - group.name
+                                } else {
+                                    collapsedReleases + group.name
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         ) {
-                            Text(
-                                group.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${group.topics.size} ${if (group.topics.size == 1) "topic" else "topics"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        group.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        "${group.topics.size} ${if (group.topics.size == 1) "topic" else "topics"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (collapsed) "Expand release" else "Collapse release",
+                                    modifier = Modifier.rotate(if (collapsed) 0f else 180f),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
-                    items(group.topics, key = { it.id }) { topic ->
-                        LibraryTopicCard(topic = topic, onClick = { onOpenTopic(topic.id) })
+                    if (!collapsed) {
+                        items(group.topics, key = { it.id }) { topic ->
+                            LibraryTopicCard(topic = topic, onClick = { onOpenTopic(topic.id) })
+                        }
                     }
                 }
             }
@@ -222,10 +266,9 @@ fun OfflineScreen(
 
         if (!state.loading && state.topics.isNotEmpty()) {
             LibraryBottomBar(
-                topics = state.topics,
-                releases = state.releases,
-                selectedTopicId = selectedTopicId,
-                onSelectTopic = { selectedTopicId = it },
+                releases = releaseOptions,
+                selectedRelease = selectedRelease,
+                onSelectRelease = { selectedRelease = it },
                 query = query,
                 onQueryChange = { query = it },
             )
@@ -235,33 +278,17 @@ fun OfflineScreen(
 
 @Composable
 private fun LibraryBottomBar(
-    topics: List<PublicationEntity>,
-    releases: List<ReleaseEntity>,
-    selectedTopicId: Long?,
-    onSelectTopic: (Long?) -> Unit,
+    releases: List<ReleaseOption>,
+    selectedRelease: String?,
+    onSelectRelease: (String?) -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
 ) {
-    var topicMenu by remember { mutableStateOf(false) }
+    var releaseMenu by remember { mutableStateOf(false) }
     var filterOpen by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val selectedTopic = topics.firstOrNull { it.id == selectedTopicId }
-    val releaseGroups = remember(topics, releases) {
-        val order = (releases.map { it.name } + topics.map { it.releaseName }).distinct()
-        order.mapNotNull { name ->
-            val items = topics.filter { it.releaseName == name }
-            if (items.isEmpty()) {
-                null
-            } else {
-                ReleaseTopicGroup(
-                    displayName = releases.firstOrNull { it.name == name }?.displayName
-                        ?: name.replaceFirstChar { it.uppercase() },
-                    topics = items,
-                )
-            }
-        }
-    }
+    val selected = releases.firstOrNull { it.name == selectedRelease }
 
     LaunchedEffect(filterOpen) {
         if (filterOpen) {
@@ -308,52 +335,42 @@ private fun LibraryBottomBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ExposedDropdownMenuBox(
-                expanded = topicMenu,
-                onExpandedChange = { topicMenu = !topicMenu },
+                expanded = releaseMenu,
+                onExpandedChange = { releaseMenu = !releaseMenu },
                 modifier = Modifier.weight(1f),
             ) {
                 BottomDockSelector(
-                    label = "Topic",
-                    value = selectedTopic?.title ?: "All topics",
-                    contentDescription = "Choose topic",
+                    label = "Release",
+                    value = selected?.displayName ?: "All releases",
+                    contentDescription = "Choose release",
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth(),
                 )
                 ExposedDropdownMenu(
-                    expanded = topicMenu,
-                    onDismissRequest = { topicMenu = false },
+                    expanded = releaseMenu,
+                    onDismissRequest = { releaseMenu = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text("All topics") },
+                        text = { Text("All releases") },
                         onClick = {
-                            onSelectTopic(null)
-                            topicMenu = false
+                            onSelectRelease(null)
+                            releaseMenu = false
                         },
                     )
-                    releaseGroups.forEach { group ->
-                        Text(
-                            group.displayName,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                    releases.forEach { release ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "${release.displayName} · ${release.topicCount} " +
+                                        if (release.topicCount == 1) "topic" else "topics",
+                                )
+                            },
+                            onClick = {
+                                onSelectRelease(release.name)
+                                releaseMenu = false
+                            },
                         )
-                        group.topics.forEach { topic ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        topic.title,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                onClick = {
-                                    onSelectTopic(topic.id)
-                                    topicMenu = false
-                                },
-                            )
-                        }
                     }
                 }
             }

@@ -37,6 +37,10 @@
 > preserve the hierarchy, and Reader moves completion to a vertical scrollbar with a lower
 > back-to-top button when the bottom bar is hidden.
 >
+> **Hierarchy and resume polish (v0.8.1):** Library filters by release and releases collapse,
+> Topic merges a page with its child section into one card, Reader progress is weighted by
+> section length and reaches 100%, and reading positions restore to the exact scroll offset.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

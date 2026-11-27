@@ -84,16 +84,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -270,31 +273,68 @@ fun ReaderScreen(
     // Progress tracking only starts once the restore scroll has landed. Otherwise the reader
     // would immediately persist item 0 and wipe the very position it just restored.
     var trackProgress by remember(documentId) { mutableStateOf(false) }
-    var progressIndex by remember(documentId) { mutableIntStateOf(0) }
-    val scrollProgress by remember(listState) {
+    val sectionWeights = remember(sections) {
+        sections.map { it.markdown.length.coerceAtLeast(1).toFloat() }
+    }
+    val totalSectionWeight = remember(sectionWeights) {
+        sectionWeights.sum().coerceAtLeast(1f)
+    }
+    val scrollProgress by remember(listState, sectionWeights, totalSectionWeight) {
         derivedStateOf {
             val info = listState.layoutInfo
-            val total = info.totalItemsCount
-            if (total == 0) {
-                0f
-            } else {
-                val first = info.visibleItemsInfo.firstOrNull()
-                val within = if (first == null || first.size <= 0) {
-                    0f
-                } else {
-                    (-first.offset.toFloat() / first.size).coerceIn(0f, 1f)
+            val last = info.visibleItemsInfo.lastOrNull()
+            val atEnd = last != null &&
+                last.index == info.totalItemsCount - 1 &&
+                last.offset + last.size <= info.viewportEndOffset + 2
+            when {
+                sections.isEmpty() -> 0f
+                // The list cannot scroll any further, or the final item is fully visible.
+                !listState.canScrollForward || atEnd -> 1f
+                // Still on the header item.
+                listState.firstVisibleItemIndex <= 0 -> 0f
+                else -> {
+                    val first = info.visibleItemsInfo.firstOrNull()
+                    val sectionIndex = ((first?.index ?: 1) - 1)
+                        .coerceIn(0, sections.lastIndex)
+                    val within = if (first == null || first.size <= 0) {
+                        0f
+                    } else {
+                        (listState.firstVisibleItemScrollOffset.toFloat() / first.size)
+                            .coerceIn(0f, 1f)
+                    }
+                    val before = sectionWeights.take(sectionIndex).sum()
+                    val current = sectionWeights.getOrElse(sectionIndex) { 0f }
+                    ((before + current * within) / totalSectionWeight).coerceIn(0f, 1f)
                 }
-                ((listState.firstVisibleItemIndex + within) / total).coerceIn(0f, 1f)
             }
         }
     }
-    val animatedScroll by animateFloatAsState(scrollProgress, label = "reader-scroll")
+    val animatedScroll by animateFloatAsState(
+        targetValue = scrollProgress,
+        animationSpec = tween(durationMillis = 120, easing = LinearEasing),
+        label = "reader-scroll",
+    )
     LaunchedEffect(documentId, sections.size) {
         if (!restored && sections.isNotEmpty()) {
             val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
-            val target = (saved * sections.size).toInt().coerceIn(0, sections.size - 1)
-            progressIndex = target
-            if (target > 0) runCatching { listState.scrollToItem(target + 1) }
+            val position = (saved * sections.size).coerceIn(0f, sections.size - 0.0001f)
+            val target = position.toInt().coerceIn(0, sections.size - 1)
+            val within = (position - target).coerceIn(0f, 1f)
+            if (saved > 0.0001f) {
+                runCatching { listState.scrollToItem(target + 1) }
+                if (within > 0.01f) {
+                    var item = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == target + 1 }
+                    var guard = 0
+                    while (item == null && guard < 30) {
+                        withFrameNanos { }
+                        item = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == target + 1 }
+                        guard++
+                    }
+                    item?.let { runCatching { listState.scrollBy(it.size * within) } }
+                }
+            }
             restored = true
             delay(600)
             trackProgress = true
@@ -305,16 +345,28 @@ fun ReaderScreen(
     // able to take the reader down with it.
     LaunchedEffect(documentId, trackProgress, sections.size) {
         if (!trackProgress || sections.isEmpty()) return@LaunchedEffect
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .collectLatest { first ->
-                progressIndex = first
-                // Only the position the reader settled on is persisted; a fast fling cancels
-                // the previous write instead of queueing one Room transaction per item.
-                delay(700)
-                val sectionIndex = (first - 1).coerceAtLeast(0)
-                val progress = (sectionIndex.toFloat() / sections.size).coerceIn(0f, 1f)
-                vm.saveProgress(documentId, progress)
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collectLatest { (first, _) ->
+            // Only the position the reader settled on is persisted; a fast fling cancels
+            // the previous write instead of queueing one Room transaction per item.
+            delay(700)
+            val sectionIndex = first - 1
+            val progress = if (sectionIndex < 0) {
+                0f
+            } else {
+                val item = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.index == first }
+                val within = if (item == null || item.size <= 0) {
+                    0f
+                } else {
+                    (listState.firstVisibleItemScrollOffset.toFloat() / item.size)
+                        .coerceIn(0f, 1f)
+                }
+                ((sectionIndex + within) / sections.size).coerceIn(0f, 1f)
             }
+            vm.saveProgress(documentId, progress)
+        }
     }
 
     var showToc by remember { mutableStateOf(false) }

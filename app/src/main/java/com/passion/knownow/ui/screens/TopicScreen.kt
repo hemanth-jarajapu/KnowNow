@@ -106,10 +106,17 @@ fun TopicScreen(
     val sections = remember(documents, titlesByPath) {
         buildTopicSections(documents, titlesByPath)
     }
-    var expandedSections by remember { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(sections) {
-        if (expandedSections.isEmpty() && sections.isNotEmpty()) {
-            expandedSections = if (documents.size <= 150) sections.mapTo(mutableSetOf()) { it.key } else emptySet()
+    val tree = remember(sections) { buildTopicTree(sections) }
+    val expandablePaths = remember(tree) { tree.expandablePaths() }
+    var expandedNodes by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(tree, documents.size) {
+        if (expandedNodes.isEmpty() && tree.roots.isNotEmpty()) {
+            expandedNodes = if (documents.size <= 150) {
+                expandablePaths
+            } else {
+                tree.roots.filter { it.children.isNotEmpty() }
+                    .mapTo(mutableSetOf()) { it.page.relativePath }
+            }
         }
     }
 
@@ -196,17 +203,32 @@ fun TopicScreen(
                     )
                 }
             } else {
-                sections.forEach { section ->
-                    val expanded = section.key in expandedSections
+                tree.roots.forEach { node ->
+                    item(key = "node-${node.page.id}") {
+                        TopicNodeCard(
+                            node = node,
+                            expandedNodes = expandedNodes,
+                            onOpenDocument = onOpenDocument,
+                            onToggle = { path ->
+                                expandedNodes = if (path in expandedNodes) {
+                                    expandedNodes - path
+                                } else {
+                                    expandedNodes + path
+                                }
+                            },
+                        )
+                    }
+                }
+                tree.orphanSections.forEach { section ->
                     item(key = "section-${section.key}") {
                         TopicSectionCard(
                             section = section,
-                            expanded = expanded,
+                            expanded = section.key in expandedNodes,
                             onToggle = {
-                                expandedSections = if (expanded) {
-                                    expandedSections - section.key
+                                expandedNodes = if (section.key in expandedNodes) {
+                                    expandedNodes - section.key
                                 } else {
-                                    expandedSections + section.key
+                                    expandedNodes + section.key
                                 }
                             },
                             onOpenDocument = onOpenDocument,
@@ -600,6 +622,186 @@ private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+private data class TopicNode(
+    val page: DocumentEntity,
+    val depth: Int,
+    val children: List<TopicNode>,
+)
+
+private data class TopicTree(
+    val roots: List<TopicNode>,
+    val orphanSections: List<TopicSection>,
+)
+
+private fun TopicTree.expandablePaths(): Set<String> {
+    fun walk(nodes: List<TopicNode>): Set<String> = buildSet {
+        nodes.forEach { node ->
+            if (node.children.isNotEmpty()) {
+                add(node.page.relativePath)
+                addAll(walk(node.children))
+            }
+        }
+    }
+    return walk(roots)
+}
+
+/**
+ * Turns the flat parent-path sections into a tree. A page that owns a section is represented by
+ * one node, so its title and its child pages are no longer shown twice.
+ */
+private fun buildTopicTree(sections: List<TopicSection>): TopicTree {
+    val byKey = sections.associateBy { it.key }
+    val consumed = mutableSetOf<String>()
+
+    fun nodesFor(key: String, depth: Int): List<TopicNode> {
+        val section = byKey[key] ?: return emptyList()
+        consumed += key
+        return section.pages.map { page ->
+            val childSection = byKey[page.relativePath]
+                ?.takeIf { it.key != key && it.pages.isNotEmpty() }
+            val children = childSection?.let { nodesFor(it.key, depth + 1) }.orEmpty()
+            TopicNode(page = page, depth = depth, children = children)
+        }
+    }
+
+    val roots = nodesFor("", 0)
+    val orphans = sections.filter { it.key.isNotBlank() && it.key !in consumed }
+    return TopicTree(roots = roots, orphanSections = orphans)
+}
+
+@Composable
+private fun TopicNodeCard(
+    node: TopicNode,
+    expandedNodes: Set<String>,
+    onOpenDocument: (Long) -> Unit,
+    onToggle: (String) -> Unit,
+) {
+    val hasChildren = node.children.isNotEmpty()
+    val expanded = node.page.relativePath in expandedNodes
+    val nested = node.depth > 0
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (nested) 12.dp else 0.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (nested) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+        border = if (nested) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        } else {
+            null
+        },
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpenDocument(node.page.id) }
+                        .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Article,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            node.page.title,
+                            style = if (nested) {
+                                MaterialTheme.typography.bodyMedium
+                            } else {
+                                MaterialTheme.typography.titleSmall
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOfNotNull(
+                            node.page.readingTimeMinutes?.takeIf { it > 0 }?.let { "$it min read" },
+                            node.page.topicType?.takeIf { it.isNotBlank() },
+                            if (hasChildren) {
+                                "${node.children.size} ${if (node.children.size == 1) "page" else "pages"}"
+                            } else {
+                                null
+                            },
+                        ).joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (hasChildren) {
+                    IconButton(onClick = { onToggle(node.page.relativePath) }) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Collapse section" else "Expand section",
+                            modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded && hasChildren,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    node.children.forEach { child ->
+                        TopicNodeCard(
+                            node = child,
+                            expandedNodes = expandedNodes,
+                            onOpenDocument = onOpenDocument,
+                            onToggle = onToggle,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
