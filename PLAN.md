@@ -28,6 +28,10 @@
 > into a thumb-reachable dock above the bottom navigation. Filter expands from the dock and the
 > keyboard hides the navigation bar so the dock sits directly above it.
 >
+> **Bottom dock everywhere (v0.7.1):** Library gets a topic picker and expanding filter, Search
+> moves its field to the bottom, Topic moves refresh/delete/search into a dock, and Reader moves
+> previous/next plus its overflow menu into the reading bar.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

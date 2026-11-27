@@ -614,24 +614,6 @@ fun ReaderScreen(
                             IconButton(onClick = onBackClick) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
-                            IconButton(
-                                enabled = state.previousId != null,
-                                onClick = { state.previousId?.let(onOpenDocument) },
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.NavigateBefore,
-                                    contentDescription = "Previous page",
-                                )
-                            }
-                            IconButton(
-                                enabled = state.nextId != null,
-                                onClick = { state.nextId?.let(onOpenDocument) },
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.NavigateNext,
-                                    contentDescription = "Next page",
-                                )
-                            }
                             Text(
                                 doc?.title.orEmpty(),
                                 style = typography.titleSmall,
@@ -639,10 +621,54 @@ fun ReaderScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                            val chromeProgress = if (sections.isEmpty()) 0f else {
+                                ((progressIndex - 1).coerceAtLeast(0) + 1).toFloat() / sections.size
+                            }
+                            LinearProgressIndicator(
+                                progress = { chromeProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                                color = palette.accent,
+                                trackColor = palette.muted.copy(alpha = 0.18f),
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !hideChrome && !state.loading,
+                    enter = fadeIn() + slideInVertically { it },
+                    exit = fadeOut() + slideOutVertically { it },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    Surface(
+                        color = palette.background,
+                        contentColor = palette.text,
+                        shadowElevation = 8.dp,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ReaderAction(
+                                Icons.AutoMirrored.Filled.NavigateBefore,
+                                "Prev",
+                                enabled = state.previousId != null,
+                            ) { state.previousId?.let(onOpenDocument) }
+                            ReaderAction(
+                                Icons.AutoMirrored.Filled.NavigateNext,
+                                "Next",
+                                enabled = state.nextId != null,
+                            ) { state.nextId?.let(onOpenDocument) }
+                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
+                            ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
                             Box {
-                                IconButton(onClick = { readerMenu = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "Reader actions")
-                                }
+                                ReaderAction(Icons.Filled.MoreVert, "More") { readerMenu = true }
                                 DropdownMenu(
                                     expanded = readerMenu,
                                     onDismissRequest = { readerMenu = false },
@@ -682,6 +708,38 @@ fun ReaderScreen(
                                             toggleTts()
                                         },
                                     )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (notes.isEmpty()) "Notes" else "Notes (${notes.size})"
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            readerMenu = false
+                                            showNotes = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (highlights.isEmpty()) {
+                                                    "Highlights"
+                                                } else {
+                                                    "Highlights (${highlights.size})"
+                                                }
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.Highlight, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            readerMenu = false
+                                            showHighlights = true
+                                        },
+                                    )
                                     onlineUrl?.let { url ->
                                         DropdownMenuItem(
                                             text = { Text("Open online") },
@@ -696,50 +754,6 @@ fun ReaderScreen(
                                     }
                                 }
                             }
-                        }
-                            val chromeProgress = if (sections.isEmpty()) 0f else {
-                                ((progressIndex - 1).coerceAtLeast(0) + 1).toFloat() / sections.size
-                            }
-                            LinearProgressIndicator(
-                                progress = { chromeProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                                color = palette.accent,
-                                trackColor = palette.muted.copy(alpha = 0.18f),
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = !hideChrome && !state.loading,
-                    enter = fadeIn() + slideInVertically { it },
-                    exit = fadeOut() + slideOutVertically { it },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    Surface(
-                        color = palette.background,
-                        contentColor = palette.text,
-                        shadowElevation = 8.dp,
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
-                            ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
-                            ReaderAction(
-                                Icons.AutoMirrored.Filled.NoteAdd,
-                                if (notes.isEmpty()) "Note" else "Notes (${notes.size})",
-                            ) { showNotes = true }
-                            ReaderAction(
-                                Icons.Filled.Highlight,
-                                if (highlights.isEmpty()) "Highlight" else "Highlights (${highlights.size})",
-                            ) { showHighlights = true }
                         }
                     }
                 }
@@ -1332,6 +1346,7 @@ private fun NoteSheet(
 private fun ReaderAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Column(
@@ -1340,7 +1355,7 @@ private fun ReaderAction(
             .clip(RoundedCornerShape(14.dp))
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        IconButton(onClick = onClick) {
+        IconButton(onClick = onClick, enabled = enabled) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
         }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)

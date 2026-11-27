@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Close
@@ -91,6 +90,9 @@ import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.data.db.ReleaseEntity
+import com.passion.knownow.ui.components.BottomDock
+import com.passion.knownow.ui.components.BottomDockActiveFilter
+import com.passion.knownow.ui.components.BottomDockSelector
 import com.passion.knownow.ui.components.TopicCard
 import com.passion.knownow.ui.components.formatBytes
 
@@ -316,61 +318,39 @@ private fun DiscoverBottomBar(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            )
-            AnimatedVisibility(
-                visible = filterOpen,
-                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 10.dp)
-                        .focusRequester(focusRequester),
-                    placeholder = { Text("Filter topics") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear filter")
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = true,
-                )
-            }
-            AnimatedVisibility(visible = !filterOpen && query.isNotBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Filtered: “$query”",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onQueryChange("") }) { Text("Clear") }
-                }
-            }
-            Row(
+    BottomDock {
+        AnimatedVisibility(
+            visible = filterOpen,
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    .focusRequester(focusRequester),
+                placeholder = { Text("Filter topics") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+            )
+        }
+        AnimatedVisibility(visible = !filterOpen && query.isNotBlank()) {
+            BottomDockActiveFilter(query = query, onClear = { onQueryChange("") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -379,43 +359,14 @@ private fun DiscoverBottomBar(
                     onExpandedChange = { releaseMenu = !releaseMenu },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    BottomDockSelector(
+                        label = "Release",
+                        value = selected?.displayName ?: "Choose release",
+                        contentDescription = "Choose release",
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                start = 16.dp,
-                                end = 12.dp,
-                                top = 7.dp,
-                                bottom = 7.dp,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Release",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    selected?.displayName ?: "Choose release",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                Icons.Filled.ArrowDropDown,
-                                contentDescription = "Choose release",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    )
                     ExposedDropdownMenu(
                         expanded = releaseMenu,
                         onDismissRequest = { releaseMenu = false },
@@ -484,7 +435,6 @@ private fun DiscoverBottomBar(
             }
         }
     }
-}
 
 @Composable
 private fun SelectionBar(count: Int, onClose: () -> Unit, onDownload: () -> Unit) {

@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -27,7 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,9 +45,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +60,9 @@ import androidx.lifecycle.viewModelScope
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.data.db.ReleaseEntity
+import com.passion.knownow.ui.components.BottomDock
+import com.passion.knownow.ui.components.BottomDockActiveFilter
+import com.passion.knownow.ui.components.BottomDockSelector
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.formatCount
@@ -96,7 +108,6 @@ fun OfflineScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var selectedTopicId by remember { mutableStateOf<Long?>(null) }
-    var topicMenu by remember { mutableStateOf(false) }
 
     val selectedTopic = state.topics.firstOrNull { it.id == selectedTopicId }
     LaunchedEffect(state.topics) {
@@ -123,9 +134,10 @@ fun OfflineScreen(
         }
     }
 
+    Column(Modifier.fillMaxSize().imePadding()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+        modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -161,71 +173,6 @@ fun OfflineScreen(
                 )
             }
         } else {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Find a topic") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                    )
-                    ExposedDropdownMenuBox(
-                        expanded = topicMenu,
-                        onExpandedChange = { topicMenu = !topicMenu },
-                    ) {
-                        OutlinedTextField(
-                            value = selectedTopic?.title ?: "All topics",
-                            onValueChange = {},
-                            readOnly = true,
-                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                            label = { Text("Topic") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = topicMenu)
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            singleLine = true,
-                        )
-                        ExposedDropdownMenu(
-                            expanded = topicMenu,
-                            onDismissRequest = { topicMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All topics") },
-                                onClick = {
-                                    selectedTopicId = null
-                                    topicMenu = false
-                                },
-                            )
-                            state.topics.forEach { topic ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            topic.title,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedTopicId = topic.id
-                                        topicMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             if (groups.isEmpty()) {
                 item {
                     EmptyState(
@@ -264,6 +211,132 @@ fun OfflineScreen(
                         LibraryTopicCard(topic = topic, onClick = { onOpenTopic(topic.id) })
                     }
                 }
+            }
+        }
+    }
+
+        if (!state.loading && state.topics.isNotEmpty()) {
+            LibraryBottomBar(
+                topics = state.topics,
+                selectedTopicId = selectedTopicId,
+                onSelectTopic = { selectedTopicId = it },
+                query = query,
+                onQueryChange = { query = it },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryBottomBar(
+    topics: List<PublicationEntity>,
+    selectedTopicId: Long?,
+    onSelectTopic: (Long?) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    var topicMenu by remember { mutableStateOf(false) }
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val selectedTopic = topics.firstOrNull { it.id == selectedTopicId }
+
+    LaunchedEffect(filterOpen) {
+        if (filterOpen) {
+            focusRequester.requestFocus()
+        } else {
+            keyboard?.hide()
+        }
+    }
+
+    BottomDock {
+        AnimatedVisibility(
+            visible = filterOpen,
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    .focusRequester(focusRequester),
+                placeholder = { Text("Find a topic") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+            )
+        }
+        AnimatedVisibility(visible = !filterOpen && query.isNotBlank()) {
+            BottomDockActiveFilter(query = query, onClear = { onQueryChange("") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = topicMenu,
+                onExpandedChange = { topicMenu = !topicMenu },
+                modifier = Modifier.weight(1f),
+            ) {
+                BottomDockSelector(
+                    label = "Topic",
+                    value = selectedTopic?.title ?: "All topics",
+                    contentDescription = "Choose topic",
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = topicMenu,
+                    onDismissRequest = { topicMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("All topics") },
+                        onClick = {
+                            onSelectTopic(null)
+                            topicMenu = false
+                        },
+                    )
+                    topics.forEach { topic ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    topic.title,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            onClick = {
+                                onSelectTopic(topic.id)
+                                topicMenu = false
+                            },
+                        )
+                    }
+                }
+            }
+
+            FilledTonalIconButton(onClick = { filterOpen = !filterOpen }) {
+                Icon(
+                    if (filterOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (filterOpen) "Hide filter" else "Find a topic",
+                    tint = if (query.isNotBlank() && !filterOpen) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
             }
         }
     }

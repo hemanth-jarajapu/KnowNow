@@ -1,5 +1,10 @@
 package com.passion.knownow.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,9 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -33,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,18 +59,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.ui.components.AppBackground
+import com.passion.knownow.ui.components.BottomDock
+import com.passion.knownow.ui.components.BottomDockActiveFilter
 import com.passion.knownow.ui.components.EmptyState
 import kotlinx.coroutines.launch
 
@@ -81,7 +96,6 @@ fun TopicScreen(
         it.publicationId == publicationId &&
             it.state in com.passion.knownow.data.db.DownloadState.active
     }
-    var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val titlesByPath = remember(documents) { documents.associateBy { it.relativePath } }
     val sections = remember(documents, titlesByPath) {
@@ -96,7 +110,9 @@ fun TopicScreen(
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -112,40 +128,19 @@ fun TopicScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
-                actions = {
-                    publication?.takeIf { it.status == "READY" }?.let { pub ->
-                        IconButton(
-                            enabled = activeTask == null,
-                            onClick = {
-                                vm.refresh(pub)
-                            },
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh topic")
-                        }
-                    }
-                    if (publication != null) {
-                        Box {
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
-                            }
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Delete downloaded topic") },
-                                    onClick = {
-                                        showMenu = false
-                                        confirmDelete = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                 ),
+            )
+        },
+        bottomBar = {
+            TopicBottomBar(
+                query = query,
+                onQueryChange = vm::setQuery,
+                canRefresh = publication?.status == "READY" && activeTask == null,
+                onRefresh = { publication?.let(vm::refresh) },
+                canDelete = publication != null,
+                onDelete = { confirmDelete = true },
             )
         },
     ) { padding ->
@@ -198,18 +193,6 @@ fun TopicScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = vm::setQuery,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Find a document") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        leadingIcon = {
-                            Icon(Icons.Filled.Search, contentDescription = null)
-                        },
-                    )
                 }
             }
 
@@ -307,8 +290,6 @@ fun TopicScreen(
                     }
                 }
             }
-
-            item { Spacer(Modifier.navigationBarsPadding()) }
         }
     }
     }
@@ -337,9 +318,108 @@ fun TopicScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
-    Card(
+private fun TopicBottomBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    canRefresh: Boolean,
+    onRefresh: () -> Unit,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
+) {
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(filterOpen) {
+        if (filterOpen) {
+            focusRequester.requestFocus()
+        } else {
+            keyboard?.hide()
+        }
+    }
+
+    BottomDock(contentModifier = Modifier.navigationBarsPadding()) {
+        AnimatedVisibility(
+            visible = filterOpen,
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    .focusRequester(focusRequester),
+                placeholder = { Text("Find a document") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+            )
+        }
+        AnimatedVisibility(visible = !filterOpen && query.isNotBlank()) {
+            BottomDockActiveFilter(query = query, onClear = { onQueryChange("") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalIconButton(onClick = { filterOpen = !filterOpen }) {
+                Icon(
+                    if (filterOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (filterOpen) "Hide filter" else "Find a document",
+                    tint = if (query.isNotBlank() && !filterOpen) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            if (canRefresh) {
+                Spacer(Modifier.width(8.dp))
+                FilledTonalIconButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh topic")
+                }
+            }
+            if (canDelete) {
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    FilledTonalIconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
+                    }
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Delete downloaded topic") },
+                            onClick = {
+                                menu = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {    Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
