@@ -49,7 +49,8 @@ fun AboutScreen(onBackClick: () -> Unit) {
             Text("4. Read with an editorial palette, a contents sheet, cross-links and adjustable type.", style = MaterialTheme.typography.bodyMedium)
             Text("5. Tables keep their columns: card view for phones, table view when you want to compare.", style = MaterialTheme.typography.bodyMedium)
             Text("6. Search reads the full text of every downloaded page, not just titles.", style = MaterialTheme.typography.bodyMedium)
-            Text("7. Bookmark, highlight and take notes while reading; they stay linked to the page.", style = MaterialTheme.typography.bodyMedium)
+            Text("7. Select any passage while reading to highlight it or start a note from that text.", style = MaterialTheme.typography.bodyMedium)
+            Text("8. Bookmark, highlight and take notes while reading; they stay linked to the page.", style = MaterialTheme.typography.bodyMedium)
 
             TextButton(onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/hemanth-jarajapu/KnowNow/blob/master/PRIVACY.md".toUri()))

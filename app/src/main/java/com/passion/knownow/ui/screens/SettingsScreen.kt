@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,7 +136,11 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 12.dp),
             )
-            Slider(value = scale, onValueChange = { vm.setFontScale(it) }, valueRange = 0.85f..1.35f)
+            val sizeSlider = remember { SliderState(scale, 0, 0.85f..1.35f) }
+            androidx.compose.runtime.LaunchedEffect(scale) {
+                if (sizeSlider.value != scale) sizeSlider.value = scale
+            }
+            Slider(state = sizeSlider, onValueChange = { vm.setFontScale(it) })
 
             ToggleRow(
                 title = "Download on metered networks",

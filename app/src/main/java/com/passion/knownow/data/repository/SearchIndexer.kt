@@ -26,6 +26,7 @@ object SearchIndexer {
     private val versionKey = intPreferencesKey("search_index_version")
 
     suspend fun ensureIndex() = withContext(Dispatchers.IO) {
+        runCatching { ServiceLocator.database.publicationDao().recountReady() }
         val store = ServiceLocator.dataStore
         val version = runCatching { store.data.first()[versionKey] ?: 0 }.getOrDefault(0)
         if (version != CURRENT_VERSION) {

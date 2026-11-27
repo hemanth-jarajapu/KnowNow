@@ -112,7 +112,8 @@ interface LibraryDao {
     @Query(
         """
         SELECT d.id AS id, d.title AS title, pub.title AS topicTitle,
-               d.readingTimeMinutes AS readingTimeMinutes, d.description AS description
+               d.readingTimeMinutes AS readingTimeMinutes, d.description AS description,
+               NULL AS snippet
         FROM documents d
         INNER JOIN publications pub ON pub.id = d.publicationId
         WHERE d.title LIKE '%' || :q || '%'

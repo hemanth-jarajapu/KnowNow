@@ -236,6 +236,8 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             count = uniqueDocs.size,
             bytes = totalBytes,
         )
+        // Finish on the real page count, not the TOC count (which includes retired pages).
+        taskDao.updateProgress(task.id, uniqueDocs.size, uniqueDocs.size, totalBytes)
         taskDao.clearForceRefresh(task.id)
         taskDao.setState(task.id, DownloadState.COMPLETED)
         return Result.success(

@@ -35,7 +35,8 @@ object TopicIndexParser {
     fun parse(slug: String, markdown: String): TopicPreview {
         val (meta, body) = FrontmatterParser.parse(markdown)
         val title = meta["title"]?.trim()?.takeIf { it.isNotBlank() }
-        val heading = Regex("""(?m)^#\s+(.+?)\s*$""").find(body)?.groupValues?.get(1)?.trim()
+        val heading = Regex("""(?m)^#\s+(.+?)\s*$""")
+            .find(body)?.groupValues?.get(1)?.let(HtmlEntities::plain)
 
         val stack = mutableListOf<String>()
         val entries = TocParser.parse(markdown).mapNotNull { toc ->

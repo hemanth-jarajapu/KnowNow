@@ -68,7 +68,7 @@ class DocRepository(
         val regex = Regex("""- \[(.+?)]\((https://raw\.githubusercontent\.com/[^)]+/markdown/([^/]+)/index\.md)\)""")
         val parsed = linkedMapOf<String, String>()
         for (m in regex.findAll(text)) {
-            parsed[m.groupValues[3]] = m.groupValues[1]
+            parsed[m.groupValues[3]] = com.passion.knownow.core.parsing.HtmlEntities.plain(m.groupValues[1])
         }
 
         val dao = db.publicationDao()

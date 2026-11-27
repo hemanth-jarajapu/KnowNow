@@ -1,4 +1,4 @@
-package com.passion.knownow.ui.screens
+﻿package com.passion.knownow.ui.screens
 
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,14 +27,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,14 +66,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,9 +88,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontStyle
@@ -92,6 +101,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
@@ -114,6 +126,7 @@ import com.passion.knownow.ui.components.ReaderCodeBlock
 import com.passion.knownow.ui.theme.JetBrainsMono
 import com.passion.knownow.ui.theme.ReaderTheme
 import com.passion.knownow.ui.theme.ReaderThemeMode
+import com.passion.knownow.ui.theme.ThemeMode
 import com.passion.knownow.ui.theme.readerPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -138,14 +151,38 @@ fun ReaderScreen(
     val docOverride by settings.readerThemeOverrideFlow(documentId).collectAsState(initial = null)
     val readerTheme = docOverride ?: globalReaderTheme
     val fontScale by settings.fontScale.collectAsState()
+    val appThemeMode by settings.themeMode.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val view = LocalView.current
     val db = ServiceLocator.database
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topInset = statusBarTop
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val palette = readerPalette(readerTheme, false)
+    val appDark = when (appThemeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    // Keep the status bar visible and transparent, but flip its icon brightness to match the
+    // reader palette. A reader can be Night while the app around it is Light.
+    val window = (view.context as? android.app.Activity)?.window
+    val barsController = window?.let { WindowInsetsControllerCompat(it, view) }
+    SideEffect {
+        barsController?.isAppearanceLightStatusBars = !palette.isDark
+        barsController?.isAppearanceLightNavigationBars = !palette.isDark
+    }
+    DisposableEffect(view, palette.isDark) {
+        barsController?.show(WindowInsetsCompat.Type.statusBars())
+        onDispose {
+            barsController?.isAppearanceLightStatusBars = !appDark
+            barsController?.isAppearanceLightNavigationBars = !appDark
+        }
+    }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var speaking by remember { mutableStateOf(false) }
@@ -247,6 +284,15 @@ fun ReaderScreen(
     val highlights by remember(documentId) {
         db.highlightDao().observeForDocument(documentId)
     }.collectAsState(initial = emptyList())
+
+    val noteState = remember(documentId) { NoteSheetState() }
+    val selectionState = remember { SelectionState() }
+    var selectedText by remember { mutableStateOf("") }
+    LaunchedEffect(selectionState) {
+        snapshotFlow {
+            selectionState.selectedTexts.joinToString("\n") { it.text }.trim()
+        }.collect { selectedText = it }
+    }
 
     val resolver = remember(db) { DocLinkResolver(db) }
     var topicOffer by remember { mutableStateOf<DocLinkTarget.NeedsTopic?>(null) }
@@ -403,6 +449,7 @@ fun ReaderScreen(
                             Text(
                                 "This page isn't saved on the device",
                                 style = typography.titleMedium,
+                                color = palette.text,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                             Spacer(Modifier.height(6.dp))
@@ -423,7 +470,8 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    else -> LazyColumn(
+                    else -> SelectionContainer(state = selectionState) {
+                    LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -432,7 +480,7 @@ fun ReaderScreen(
                         contentPadding = PaddingValues(
                             start = 22.dp,
                             end = 22.dp,
-                            top = statusBarTop + 72.dp,
+                            top = topInset + 72.dp,
                             bottom = navBarBottom + 104.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -450,6 +498,7 @@ fun ReaderScreen(
                                     style = typography.headlineLarge,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = typography.headlineLarge.lineHeight,
+                                    color = palette.text,
                                 )
                                 val meta = buildString {
                                     doc?.readingTimeMinutes?.let { append("$it min read") }
@@ -500,7 +549,22 @@ fun ReaderScreen(
                                 }
                             }
                     }
+                    }
                 }
+
+                // A short scrim under the transparent status bar keeps the clock and icons
+                // readable when the chrome is hidden and prose scrolls underneath them.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(topInset + 10.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(palette.background, palette.background.copy(alpha = 0f))
+                            )
+                        )
+                )
 
                 // Floating chrome ------------------------------------------------
                 AnimatedVisibility(
@@ -514,8 +578,7 @@ fun ReaderScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    .padding(start = 6.dp, end = 6.dp, top = topInset + 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                             IconButton(onClick = onBackClick) {
@@ -628,6 +691,76 @@ fun ReaderScreen(
                     }
                 }
 
+                // Selection actions. The system copy toolbar still appears; these add the two
+                // things a reader actually wants to do with a passage: keep it or write on it.
+                AnimatedVisibility(
+                    visible = selectedText.isNotBlank() && !state.loading,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 92.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = palette.surface,
+                        contentColor = palette.text,
+                        shadowElevation = 12.dp,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = {
+                                val passage = selectedText.trim()
+                                if (passage.isNotEmpty()) {
+                                    scope.launch {
+                                        runCatching {
+                                            db.highlightDao().upsert(
+                                                HighlightEntity(documentId = documentId, text = passage)
+                                            )
+                                        }
+                                    }
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Highlight saved",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                                selectionState.clear()
+                                selectedText = ""
+                            }) {
+                                Icon(
+                                    Icons.Filled.Highlight,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Highlight")
+                            }
+                            TextButton(onClick = {
+                                noteState.reset()
+                                noteState.text = selectedText
+                                showNotes = true
+                                selectionState.clear()
+                                selectedText = ""
+                            }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.NoteAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Note")
+                            }
+                            TextButton(onClick = {
+                                selectionState.clear()
+                                selectedText = ""
+                            }) { Text("Done") }
+                        }
+                    }
+                }
+
                 AnimatedVisibility(
                     visible = listState.firstVisibleItemIndex > 3 && !state.loading,
                     enter = fadeIn(),
@@ -664,9 +797,10 @@ fun ReaderScreen(
                 }
             }
         }
+        ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showToc = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Contents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -726,12 +860,14 @@ fun ReaderScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        }
     }
 
     if (showType) {
+        ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showType = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Reading style", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -788,21 +924,25 @@ fun ReaderScreen(
                     "Text size  ·  ${(fontScale * 100).toInt()}%",
                     style = MaterialTheme.typography.labelLarge,
                 )
+                val sliderState = remember { SliderState(fontScale, 0, 0.85f..1.35f) }
+                LaunchedEffect(fontScale) {
+                    if (sliderState.value != fontScale) sliderState.value = fontScale
+                }
                 Slider(
-                    value = fontScale,
+                    state = sliderState,
                     onValueChange = { settings.setFontScale(it) },
-                    valueRange = 0.85f..1.35f,
                 )
                 Spacer(Modifier.height(16.dp))
             }
         }
+        }
     }
 
     if (showNotes) {
-        val noteState = remember(documentId) { NoteSheetState() }
+        ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showNotes = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
             NoteSheet(
                 notes = notes,
@@ -842,13 +982,15 @@ fun ReaderScreen(
                 },
             )
         }
+        }
     }
 
     if (showHighlights) {
         var text by remember(documentId) { mutableStateOf("") }
+        ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showHighlights = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -903,6 +1045,7 @@ fun ReaderScreen(
                 }
                 Spacer(Modifier.height(16.dp))
             }
+        }
         }
     }
 }

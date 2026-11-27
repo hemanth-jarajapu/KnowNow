@@ -35,36 +35,5 @@ object SearchTextExtractor {
             .trim()
     }
 
-    private fun decodeEntities(text: String): String = buildString(text.length) {
-        var i = 0
-        while (i < text.length) {
-            val c = text[i]
-            if (c == '&') {
-                val semi = text.indexOf(';', i + 1)
-                if (semi in (i + 1)..(i + 12)) {
-                    val entity = text.substring(i + 1, semi)
-                    val value = when {
-                        entity == "amp" -> "&"
-                        entity == "lt" -> "<"
-                        entity == "gt" -> ">"
-                        entity == "quot" -> "\""
-                        entity == "apos" -> "'"
-                        entity == "nbsp" -> " "
-                        entity.startsWith("#x") || entity.startsWith("#X") ->
-                            entity.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-                        entity.startsWith("#") ->
-                            entity.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
-                        else -> null
-                    }
-                    if (value != null) {
-                        append(value)
-                        i = semi + 1
-                        continue
-                    }
-                }
-            }
-            append(c)
-            i++
-        }
-    }
+    private fun decodeEntities(text: String): String = com.passion.knownow.core.parsing.HtmlEntities.decode(text)
 }

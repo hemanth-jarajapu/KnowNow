@@ -1,4 +1,4 @@
-package com.passion.knownow.ui.screens
+﻿package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -51,7 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -195,10 +196,14 @@ fun DiscoverScreen(
                     items(state.visiblePublications, key = { it.id }) { pub ->
                         val selected = pub.id in state.selection
                         val ready = pub.status == "READY"
+                        // A completed task is history, not live progress; showing it here made
+                        // an offline topic read "1,257 docs" while the library had 1,254 pages.
+                        val activeTask = state.tasks[pub.id]
+                            ?.takeIf { it.state != DownloadState.COMPLETED }
                         Column {
                             TopicCard(
                                 publication = pub,
-                                task = state.tasks[pub.id],
+                                task = activeTask,
                                 summary = state.hints[pub.id]?.summary,
                                 pageCount = state.hints[pub.id]?.pageCount?.takeIf { it > 0 },
                                 onClick = {
@@ -218,7 +223,7 @@ fun DiscoverScreen(
                                         TopicActions(
                                             pub = pub,
                                             ready = ready,
-                                            taskState = state.tasks[pub.id]?.state,
+                                            taskState = activeTask?.state,
                                             onDownload = { vm.download(pub) },
                                             onRefresh = { vm.refresh(pub) },
                                             onPause = { vm.pause(pub) },
@@ -239,7 +244,7 @@ fun DiscoverScreen(
         TopicDetailSheet(
             publication = pub,
             documents = state.detailDocuments,
-            taskState = state.tasks[pub.id]?.state,
+            taskState = state.tasks[pub.id]?.state?.takeIf { it != DownloadState.COMPLETED },
             ready = pub.status == "READY",
             preview = state.preview,
             previewLoading = state.previewLoading,
@@ -431,7 +436,7 @@ private fun TopicDetailSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(

@@ -79,9 +79,32 @@ fun ReaderTheme(
         onSurface = palette.text,
         surfaceVariant = palette.surface,
         onSurfaceVariant = palette.muted,
+        // Material 3 sheets/dialogs use the surface-container ramp, not `surface`. Copying
+        // the whole ramp is what keeps a Night-mode sheet dark instead of falling back to the
+        // app's light theme.
+        surfaceContainerLowest = palette.surface,
+        surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surface,
+        surfaceContainerHigh = palette.surface,
+        surfaceContainerHighest = palette.surface,
+        surfaceBright = palette.surface,
+        surfaceDim = palette.background,
         primary = palette.accent,
+        onPrimary = palette.background,
+        primaryContainer = palette.accent.copy(alpha = 0.16f),
+        onPrimaryContainer = palette.text,
+        secondary = palette.accent,
+        onSecondary = palette.background,
+        secondaryContainer = palette.accent.copy(alpha = 0.10f),
+        onSecondaryContainer = palette.accent,
+        tertiary = palette.accent,
+        onTertiary = palette.background,
+        tertiaryContainer = palette.accent.copy(alpha = 0.10f),
+        onTertiaryContainer = palette.accent,
         outline = palette.muted.copy(alpha = 0.5f),
         outlineVariant = palette.muted.copy(alpha = 0.25f),
+        error = base.error,
+        onError = base.onError,
     )
     CompositionLocalProvider(LocalReaderPalette provides palette) {
         MaterialTheme(

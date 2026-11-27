@@ -18,10 +18,10 @@ object TocParser {
             if (!trimmed.startsWith("-")) continue
             val depth = (line.length - trimmed.length) / 2
             val match = linkRegex.find(trimmed) ?: continue
-            val title = match.groupValues[1]
+            val title = HtmlEntities.plain(match.groupValues[1])
             val url = match.groupValues[2]
             val after = trimmed.substring(match.range.last + 1).trim()
-            val description = after.removePrefix("--").trim().ifBlank { null }
+            val description = HtmlEntities.plain(after.removePrefix("--").trim()).ifBlank { null }
             result += TocEntry(depth, title, url, description)
         }
         return result

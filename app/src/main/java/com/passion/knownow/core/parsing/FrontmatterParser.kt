@@ -13,7 +13,7 @@ object FrontmatterParser {
             val idx = l.indexOf(':')
             if (idx <= 0) continue
             val key = l.substring(0, idx).trim()
-            val value = l.substring(idx + 1).trim().trim('"')
+            val value = HtmlEntities.plain(l.substring(idx + 1).trim().trim('"'))
             map[key] = value
         }
         return map to body

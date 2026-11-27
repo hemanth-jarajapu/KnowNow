@@ -27,10 +27,16 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
 
     val documents: StateFlow<List<DocumentEntity>> =
         combine(db.documentDao().observeForPublication(publicationId), query) { docs, q ->
+            val cleaned = docs.map { doc ->
+                doc.copy(
+                    title = com.passion.knownow.core.parsing.HtmlEntities.plain(doc.title),
+                    description = doc.description?.let(com.passion.knownow.core.parsing.HtmlEntities::plain),
+                )
+            }
             if (q.isBlank()) {
-                docs
+                cleaned
             } else {
-                docs.filter { doc ->
+                cleaned.filter { doc ->
                     doc.title.contains(q, ignoreCase = true) ||
                         doc.relativePath.contains(q, ignoreCase = true) ||
                         doc.description?.contains(q, ignoreCase = true) == true

@@ -363,6 +363,9 @@ object HtmlTableParser {
         text = htmlTag.replace(text, " ")
         text = decodeEntities(text)
         return text
+            // A markdown list inside a table cell is still a list; the inline renderer does
+            // not parse block constructs, so turn its marker into a real bullet.
+            .replace(Regex("(?m)^\\s*[-*+]\\s+"), "• ")
             .replace(Regex("[ \\t]+"), " ")
             .replace(Regex(" *\\n *"), "\n")
             .trim()
@@ -371,44 +374,7 @@ object HtmlTableParser {
     private fun plainText(raw: String): String =
         decodeEntities(htmlTag.replace(raw, " ")).replace(Regex("\\s+"), " ").trim()
 
-    private fun decodeEntities(text: String): String = buildString(text.length) {
-        var i = 0
-        while (i < text.length) {
-            val c = text[i]
-            if (c == '&') {
-                val semi = text.indexOf(';', i + 1)
-                if (semi in (i + 1)..(i + 12)) {
-                    val entity = text.substring(i + 1, semi)
-                    val value = when {
-                        entity == "amp" -> "&"
-                        entity == "lt" -> "<"
-                        entity == "gt" -> ">"
-                        entity == "quot" -> "\""
-                        entity == "apos" -> "'"
-                        entity == "nbsp" -> " "
-                        entity == "ndash" -> "–"
-                        entity == "mdash" -> "—"
-                        entity == "hellip" -> "…"
-                        entity == "copy" -> "©"
-                        entity == "reg" -> "®"
-                        entity == "trade" -> "™"
-                        entity.startsWith("#x") || entity.startsWith("#X") ->
-                            entity.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-                        entity.startsWith("#") ->
-                            entity.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
-                        else -> null
-                    }
-                    if (value != null) {
-                        append(value)
-                        i = semi + 1
-                        continue
-                    }
-                }
-            }
-            append(c)
-            i++
-        }
-    }
+    private fun decodeEntities(text: String): String = com.passion.knownow.core.parsing.HtmlEntities.decode(text)
 
     private fun List<String>.padTo(size: Int): List<String> =
         if (this.size >= size) this.take(size) else this + List(size - this.size) { "" }

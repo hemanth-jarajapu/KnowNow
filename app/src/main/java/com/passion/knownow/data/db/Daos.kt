@@ -59,6 +59,18 @@ interface PublicationDao {
 
     @Query("DELETE FROM publications WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** Repairs counts left behind by older builds that counted skipped TOC entries. */
+    @Query(
+        """
+        UPDATE publications
+        SET docCount = (
+            SELECT COUNT(*) FROM documents WHERE documents.publicationId = publications.id
+        )
+        WHERE status = 'READY'
+        """
+    )
+    suspend fun recountReady()
 }
 
 @Dao

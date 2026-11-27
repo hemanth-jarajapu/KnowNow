@@ -278,7 +278,10 @@ fun TopicCard(
                                 append("${formatCount(publication.docCount)} pages · offline")
                                 if (publication.totalBytes > 0) append(" · ${formatBytes(publication.totalBytes)}")
                             }
-                            pageCount != null -> "${formatCount(pageCount)} pages · preview"
+                            pageCount != null -> buildString {
+                                append(formatCount(pageCount))
+                                append(if (pageCount == 1) " page · preview" else " pages · preview")
+                            }
                             else -> "Not downloaded · tap to preview"
                         },
                         style = MaterialTheme.typography.labelSmall,

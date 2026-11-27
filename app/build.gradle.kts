@@ -14,14 +14,18 @@ val hasReleaseKeystore = keystorePropertiesFile.exists()
 
 android {
     namespace = "com.passion.knownow"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.passion.knownow"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,10 +69,10 @@ android {
 ksp { arg("room.generateKotlin", "true") }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
-    // Keep Kotlin artifacts aligned with the compiler (AGP 9.4 / Kotlin 2.2).
-    implementation(platform("org.jetbrains.kotlin:kotlin-bom:2.2.10"))
+    // Keep Kotlin artifacts aligned with the compiler (AGP 9.4 / Kotlin 2.4).
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:2.4.21"))
 
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.core:core-splashscreen:1.2.0")
@@ -88,18 +92,18 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
-    implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
 
     // Background work
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Network
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-scalars:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-scalars:3.0.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     // Markdown rendering (Compose-native, Material 3)
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.39.2")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0")
 
     // Token storage uses DataStore (no deprecated EncryptedSharedPreferences).
 

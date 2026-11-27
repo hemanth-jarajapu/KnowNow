@@ -47,8 +47,13 @@ class ReaderViewModel : ViewModel() {
 
     private suspend fun buildState(id: Long): ReaderUiState {
         val db = ServiceLocator.database
-        val doc = runCatching { db.documentDao().getById(id) }.getOrNull()
+        val stored = runCatching { db.documentDao().getById(id) }.getOrNull()
             ?: return ReaderUiState(missing = true, loading = false)
+        // Rows written by older builds may still carry HTML entities or markdown escapes.
+        val doc = stored.copy(
+            title = com.passion.knownow.core.parsing.HtmlEntities.plain(stored.title),
+            description = stored.description?.let(com.passion.knownow.core.parsing.HtmlEntities::plain),
+        )
         val publication = runCatching { db.publicationDao().getById(doc.publicationId) }.getOrNull()
         val slug = publication?.slug
 

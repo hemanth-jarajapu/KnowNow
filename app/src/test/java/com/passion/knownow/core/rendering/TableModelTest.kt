@@ -25,6 +25,19 @@ class TableModelTest {
     }
 
     @Test
+    fun turnsListMarkersInsideCellsIntoBullets() {
+        val html = """
+            <table>
+              <tr><th>Name</th><th>Description</th></tr>
+              <tr><td>Mode</td><td>Valid values:<br>- One<br>- Two</td></tr>
+            </table>
+        """.trimIndent()
+        val table = HtmlTableParser.parse(html)
+        assertTrue(table.rows[0][1].contains("• One"))
+        assertTrue(table.rows[0][1].contains("• Two"))
+    }
+
+    @Test
     fun recognisesHeaderRowWithoutSeparator() {
         val markdown = """
             | Name | Type | Description |
