@@ -83,7 +83,7 @@ class OfflineViewModel : ViewModel() {
     private val db = ServiceLocator.database
 
     val state: StateFlow<OfflineUiState> = combine(
-        db.publicationDao().observeDownloaded(),
+        db.publicationDao().observeDownloadedByTitle(),
         db.releaseDao().observeAll(),
     ) { topics, releases ->
         OfflineUiState(topics = topics, releases = releases, loading = false)
@@ -446,7 +446,7 @@ private fun LibraryTopicCard(
             }
             Icon(
                 Icons.Filled.ChevronRight,
-                contentDescription = "Open ${topic.title}",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

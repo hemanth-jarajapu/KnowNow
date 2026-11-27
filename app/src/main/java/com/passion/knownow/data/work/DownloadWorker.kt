@@ -366,7 +366,8 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
     private suspend fun checkState(taskId: Long, completed: Int, total: Int) {
         val state = taskDao.getById(taskId)?.state
-        if (state == DownloadState.PAUSED || state == DownloadState.CANCELLED) {
+        // A missing row means the task was cancelled and removed while it was running.
+        if (state == null || state == DownloadState.PAUSED || state == DownloadState.CANCELLED) {
             throw PauseSignal(completed, total)
         }
     }

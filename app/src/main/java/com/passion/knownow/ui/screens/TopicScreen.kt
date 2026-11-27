@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -95,6 +96,7 @@ fun TopicScreen(
 ) {
     val vm: TopicViewModel = viewModel(factory = TopicViewModel.factory(publicationId))
     val publication by vm.publication.collectAsStateWithLifecycle()
+    val isDownloaded = publication?.status == PublicationStatus.READY
     val documents by vm.documents.collectAsStateWithLifecycle()
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -189,6 +191,8 @@ fun TopicScreen(
                         documentCount = documents.size,
                         canRetryMissing = busyTask == null,
                         onRetryMissing = { publication?.let(vm::retryMissing) },
+                        canDownload = publication != null && !isDownloaded && busyTask == null,
+                        onDownload = { publication?.let { vm.download(it) } },
                     )
                     failedTask?.let { task ->
                         Text(
@@ -408,6 +412,8 @@ private fun TopicSummaryCard(
     documentCount: Int,
     canRetryMissing: Boolean,
     onRetryMissing: () -> Unit,
+    canDownload: Boolean,
+    onDownload: () -> Unit,
 ) {
     val release = publication?.releaseName?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
     val ready = publication?.status == PublicationStatus.READY
@@ -503,6 +509,18 @@ private fun TopicSummaryCard(
                         )
                         TextButton(onClick = onRetryMissing) { Text("Retry") }
                     }
+                }
+            }
+            if (canDownload) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "This topic is not on the device yet.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = onDownload) { Text("Download") }
                 }
             }
         }

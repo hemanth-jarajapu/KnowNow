@@ -44,15 +44,13 @@ data class DiscoverUiState(
     val previewError: String? = null,
     /** One-line "what is this about" hints, filled as topics are previewed. */
     val hints: Map<Long, TopicHint> = emptyMap(),
+    /**
+     * The topics that pass the filter. Computed once per state change: deriving it on every
+     * read built a new list on each recomposition, so the list was re-diffed every frame.
+     */
+    val visiblePublications: List<PublicationEntity> = emptyList(),
 ) {
     val selectionMode: Boolean get() = selectionEnabled || selection.isNotEmpty()
-    val visiblePublications: List<PublicationEntity>
-        get() = if (query.isBlank()) publications
-        else publications.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.slug.contains(query, ignoreCase = true) ||
-                hints[it.id]?.summary?.contains(query, ignoreCase = true) == true
-        }
 }
 
 /** What Discover knows about a topic it hasn't downloaded: a tagline and a page count. */
@@ -108,6 +106,15 @@ class DiscoverViewModel : ViewModel() {
         _input,
     ) { releases, pubs, tasks, docs, input ->
         val detail = pubs.firstOrNull { it.id == input.detailId }
+        val visible = if (input.query.isBlank()) {
+            pubs
+        } else {
+            pubs.filter {
+                it.title.contains(input.query, ignoreCase = true) ||
+                    it.slug.contains(input.query, ignoreCase = true) ||
+                    input.hints[it.id]?.summary?.contains(input.query, ignoreCase = true) == true
+            }
+        }
         DiscoverUiState(
             releases = releases,
             selectedRelease = input.selectedRelease,
@@ -125,6 +132,7 @@ class DiscoverViewModel : ViewModel() {
             previewLoading = input.previewLoading,
             previewError = input.previewError,
             hints = input.hints,
+            visiblePublications = visible,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiscoverUiState(syncing = true))
 
@@ -166,8 +174,33 @@ class DiscoverViewModel : ViewModel() {
             _input.update { it.copy(syncing = true, error = null) }
             try {
                 repository.syncReleases(DocsSourceConfig.OWNER, DocsSourceConfig.REPO)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _input.update { it.copy(error = e.message ?: "Couldn't reach GitHub") }
+            } finally {
+                _input.update { it.copy(syncing = false) }
+            }
+        }
+    }
+
+    /**
+     * Pull-to-refresh: re-reads the branch list and the topics of the selected release, so a
+     * newly published topic shows up without waiting for the catalogue to expire.
+     */
+    fun refreshEverything() {
+        viewModelScope.launch {
+            _input.update { it.copy(syncing = true, error = null) }
+            try {
+                repository.syncReleases(DocsSourceConfig.OWNER, DocsSourceConfig.REPO)
+                val release = _input.value.selectedRelease
+                if (release != null) {
+                    repository.fetchPublications(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, release)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _input.update { it.copy(error = e.message ?: "Couldn't refresh the catalogue") }
             } finally {
                 _input.update { it.copy(syncing = false) }
             }
@@ -223,6 +256,18 @@ class DiscoverViewModel : ViewModel() {
 
     fun clearSelection() {
         _input.update { it.copy(selection = emptySet(), selectionEnabled = false) }
+    }
+
+    /** Selects every visible topic, or clears the selection when everything is selected. */
+    fun toggleSelectAll() {
+        val visible = state.value.visiblePublications.map { it.id }.toSet()
+        val selection = _input.value.selection
+        _input.update {
+            it.copy(
+                selection = if (selection.containsAll(visible)) emptySet() else visible,
+                selectionEnabled = true,
+            )
+        }
     }
 
     /** Opens the preview sheet and starts reading that topic's table of contents. */

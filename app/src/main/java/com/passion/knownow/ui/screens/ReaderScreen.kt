@@ -1561,6 +1561,9 @@ private fun openExternally(context: android.content.Context, url: String) {
 private fun computeReaderProgress(listState: LazyListState, weights: SectionWeights): Float {
     if (weights.size == 0) return 0f
     val info = listState.layoutInfo
+    // Nothing has been measured yet: an unlaid-out list cannot scroll, and reporting that as
+    // "finished" would flash a full progress bar the moment the page opens.
+    if (info.totalItemsCount == 0) return 0f
     val last = info.visibleItemsInfo.lastOrNull()
     val atEnd = last != null &&
         last.index == info.totalItemsCount - 1 &&

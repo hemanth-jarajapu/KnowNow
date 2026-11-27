@@ -44,12 +44,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -115,8 +119,13 @@ fun DiscoverScreen(
             state.syncing && state.publications.isEmpty() -> DiscoverSkeleton(Modifier.weight(1f))
             state.publications.isEmpty() && state.loading -> DiscoverSkeleton(Modifier.weight(1f))
             else -> {
-                LazyColumn(
+                PullToRefreshBox(
+                    isRefreshing = state.syncing,
+                    onRefresh = vm::refreshEverything,
                     modifier = Modifier.weight(1f),
+                ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -198,14 +207,17 @@ fun DiscoverScreen(
                         }
                     }
                 }
+                }
             }
         }
 
         if (state.selectionMode) {
             SelectionBar(
                 count = state.selection.size,
+                total = state.visiblePublications.size,
                 onClose = vm::clearSelection,
                 onDownload = vm::downloadSelected,
+                onToggleAll = vm::toggleSelectAll,
             )
         } else {
             DiscoverBottomBar(
@@ -446,7 +458,14 @@ private fun DiscoverBottomBar(
     }
 
 @Composable
-private fun SelectionBar(count: Int, onClose: () -> Unit, onDownload: () -> Unit) {
+private fun SelectionBar(
+    count: Int,
+    total: Int,
+    onClose: () -> Unit,
+    onDownload: () -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    val allSelected = total > 0 && count == total
     Surface(
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -464,7 +483,17 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onDownload: () -> Unit
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = onDownload) {
+            TextButton(
+                onClick = onToggleAll,
+                // A text button defaults to the primary colour, which is the colour of the
+                // bar behind it: the label was there but invisible.
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text(if (allSelected) "Clear" else "Select all")
+            }
+            Button(onClick = onDownload, enabled = count > 0) {
                 Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Download")
@@ -482,7 +511,8 @@ private fun SelectionMark(selected: Boolean) {
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceVariant
-            ),
+            )
+            .semantics { contentDescription = if (selected) "Selected" else "Not selected" },
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {

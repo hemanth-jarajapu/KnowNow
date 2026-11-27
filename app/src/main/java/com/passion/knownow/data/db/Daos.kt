@@ -26,6 +26,10 @@ interface PublicationDao {
     @Query("SELECT * FROM publications WHERE status = 'READY' ORDER BY downloadedAt DESC")
     fun observeDownloaded(): Flow<List<PublicationEntity>>
 
+    /** The library lists a release alphabetically; the download order is only history. */
+    @Query("SELECT * FROM publications WHERE status = 'READY' ORDER BY title ASC")
+    fun observeDownloadedByTitle(): Flow<List<PublicationEntity>>
+
     @Query("SELECT * FROM publications ORDER BY downloadedAt DESC")
     fun observeAll(): Flow<List<PublicationEntity>>
 

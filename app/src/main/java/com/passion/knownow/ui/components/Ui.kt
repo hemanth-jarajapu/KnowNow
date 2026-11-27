@@ -48,10 +48,10 @@ import java.util.Locale
 @Composable
 fun SectionHeader(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -286,9 +286,9 @@ fun taskStatusLabel(task: DownloadTaskEntity): String = when (task.state) {
 fun EmptyState(
     title: String,
     body: String,
+    modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
     icon: ImageVector = Icons.AutoMirrored.Filled.MenuBook,
 ) {
     Column(

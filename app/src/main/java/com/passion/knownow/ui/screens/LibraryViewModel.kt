@@ -12,12 +12,10 @@ import kotlinx.coroutines.flow.stateIn
 
 data class LibraryUiState(
     val recent: List<RecentDocRow> = emptyList(),
-    val topics: List<PublicationEntity> = emptyList(),
     val documentCount: Int = 0,
     val topicCount: Int = 0,
     val noteCount: Int = 0,
     val bookmarkCount: Int = 0,
-    val isLoading: Boolean = true,
 )
 
 class LibraryViewModel : ViewModel() {
@@ -36,17 +34,14 @@ class LibraryViewModel : ViewModel() {
 
     val state: StateFlow<LibraryUiState> = combine(
         dao.observeRecent(),
-        ServiceLocator.database.publicationDao().observeDownloaded(),
         counts,
-    ) { recentRows, topicRows, totals ->
+    ) { recentRows, totals ->
         LibraryUiState(
             recent = recentRows,
-            topics = topicRows,
             documentCount = totals.docs,
             topicCount = totals.topics,
             noteCount = totals.notes,
             bookmarkCount = totals.bookmarks,
-            isLoading = false,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 }

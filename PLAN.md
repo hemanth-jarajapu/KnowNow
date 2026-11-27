@@ -66,6 +66,14 @@
 > thousand-page topic stays lazy, searching a topic keeps its hierarchy, a failed refresh no
 > longer locks the topic, and the release list is never widened to non-documentation branches.
 >
+> **Recheck pass (v0.8.7):** the first round of fixes was reviewed again and the leftovers were
+> finished. The Room migration test now runs for real — it never found the exported schemas
+> before — and the schema files are packaged with the test. Discover can be pulled down to
+> refresh the catalogue, the selection mode can select or clear every topic at once, and the
+> topic page offers a download when the topic is not on the device. The library lists a
+> release alphabetically, the "Select all" label is no longer invisible against the selection
+> bar, and the last lint warnings are gone.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

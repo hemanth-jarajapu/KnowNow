@@ -94,6 +94,14 @@ class TopicViewModel(private val publicationId: Long) : ViewModel() {
         }
     }
 
+    /** Downloads the topic so its pages become readable offline. */
+    fun download(pub: PublicationEntity) {
+        viewModelScope.launch {
+            runCatching { ServiceLocator.downloadRepository.enqueue(listOf(pub)) }
+                .onFailure { _error.value = it.message ?: "Couldn't start the download" }
+        }
+    }
+
     /** Deletes the local topic and its download task after the UI confirms. */
     fun delete(onDeleted: () -> Unit) {
         val pub = publication.value ?: return
