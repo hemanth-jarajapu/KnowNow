@@ -94,17 +94,3 @@ val NightPalette = ReaderPalette(
     accent = Color(0xFFC9BFFF),
     isDark = true,
 )
-
-/**
- * A deliberately tinted light palette, not a second white theme. The lavender paper and
- * indigo ink make the choice obvious in a screenshot, and keep links/accent text vivid
- * without sacrificing contrast.
- */
-val ExpressiveReaderPalette = ReaderPalette(
-    background = Color(0xFFF3EEFF),
-    surface = Color(0xFFFCFAFF),
-    text = Color(0xFF1A1433),
-    muted = Color(0xFF5E5778),
-    accent = Color(0xFF5B3DF5),
-    isDark = false,
-)

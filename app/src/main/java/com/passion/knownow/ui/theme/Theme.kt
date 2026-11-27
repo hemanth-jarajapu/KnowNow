@@ -15,7 +15,7 @@ import androidx.core.view.WindowCompat
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class ReaderThemeMode { PAPER, SEPIA, NIGHT, EXPRESSIVE }
+enum class ReaderThemeMode { PAPER, SEPIA, NIGHT }
 
 val LocalReaderPalette = staticCompositionLocalOf { PaperPalette }
 
@@ -24,7 +24,6 @@ fun readerPalette(mode: ReaderThemeMode, systemDark: Boolean): ReaderPalette = w
     ReaderThemeMode.PAPER -> PaperPalette
     ReaderThemeMode.SEPIA -> SepiaPalette
     ReaderThemeMode.NIGHT -> NightPalette
-    ReaderThemeMode.EXPRESSIVE -> if (systemDark) NightPalette else ExpressiveReaderPalette
 }
 
 @Composable

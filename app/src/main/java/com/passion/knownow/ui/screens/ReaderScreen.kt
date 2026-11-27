@@ -784,7 +784,7 @@ fun ReaderScreen(
                                 enabled = state.nextId != null,
                             ) { state.nextId?.let(onOpenDocument) }
                             ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
-                            ReaderAction(Icons.Filled.FormatSize, "Type") { showType = true }
+                            ReaderAction(Icons.Filled.FormatSize, "Theme") { showType = true }
                             Box {
                                 ReaderAction(Icons.Filled.MoreVert, "More") { readerMenu = true }
                                 DropdownMenu(
@@ -1213,7 +1213,6 @@ fun ReaderScreen(
                                         ReaderThemeMode.PAPER -> "Paper"
                                         ReaderThemeMode.SEPIA -> "Sepia"
                                         ReaderThemeMode.NIGHT -> "Night"
-                                        ReaderThemeMode.EXPRESSIVE -> "Vivid"
                                     }
                                 )
                             },

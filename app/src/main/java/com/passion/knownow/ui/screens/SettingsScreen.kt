@@ -161,7 +161,6 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                                                     ReaderThemeMode.PAPER -> "Paper"
                                                     ReaderThemeMode.SEPIA -> "Sepia"
                                                     ReaderThemeMode.NIGHT -> "Night"
-                                                    ReaderThemeMode.EXPRESSIVE -> "Vivid"
                                                 }
                                             )
                                         }

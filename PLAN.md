@@ -51,6 +51,9 @@
 > as missing after a refresh, and taps on the reader bars or selection toolbar no longer toggle
 > the chrome.
 >
+> **Theme cleanup (v0.8.5):** the reader toolbar calls its style control “Theme”, and the
+> unreadable Vivid palette has been removed from both the reader and Settings.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
