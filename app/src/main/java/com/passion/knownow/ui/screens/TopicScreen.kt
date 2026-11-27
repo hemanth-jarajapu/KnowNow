@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +43,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,10 +76,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.DocumentEntity
+import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.ui.components.AppBackground
 import com.passion.knownow.ui.components.BottomDock
 import com.passion.knownow.ui.components.BottomDockActiveFilter
 import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.formatBytes
+import com.passion.knownow.ui.components.formatCount
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,34 +157,17 @@ fun TopicScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Column(Modifier.padding(bottom = 8.dp)) {
-                    Text(
-                        text = buildString {
-                            publication?.releaseName?.let { append(it) }
-                            val count = publication?.docCount?.takeIf { it > 0 } ?: documents.size
-                            if (count > 0) {
-                                if (isNotEmpty()) append(" · ")
-                                append("${com.passion.knownow.ui.components.formatCount(count)} ")
-                                append(if (count == 1) "page" else "pages")
-                            }
-                            if (publication != null) {
-                                if (isNotEmpty()) append(" · ")
-                                append(if (publication?.status == "READY") "offline" else "not downloaded")
-                                val missing = publication?.missingPages ?: 0
-                                if (missing > 0) append(" · $missing missing")
-                                if (publication?.removedUpstream == true) append(" · removed upstream")
-                                val bytes = publication?.totalBytes ?: 0L
-                                if (bytes > 0) append(" · ${com.passion.knownow.ui.components.formatBytes(bytes)}")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicSummaryCard(
+                        publication = publication,
+                        documentCount = documents.size,
+                        canRetryMissing = activeTask == null,
+                        onRetryMissing = { publication?.let(vm::retryMissing) },
                     )
                     activeTask?.takeIf {
                         it.state == com.passion.knownow.data.db.DownloadState.RUNNING ||
                             it.state == com.passion.knownow.data.db.DownloadState.QUEUED
                     }?.let { task ->
-                        Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = {
                                 if (task.total > 0) task.completed.toFloat() / task.total else 0f
@@ -192,39 +180,6 @@ fun TopicScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-            }
-
-            publication?.takeIf { it.missingPages > 0 && activeTask == null }?.let { pub ->
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "${pub.missingPages} pages aren't on this device",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "Retry downloads only the missing pages.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    vm.retryMissing(pub)
-                                },
-                            ) { Text("Retry") }
-                        }
                     }
                 }
             }
@@ -244,49 +199,18 @@ fun TopicScreen(
                 sections.forEach { section ->
                     val expanded = section.key in expandedSections
                     item(key = "section-${section.key}") {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    expandedSections = if (expanded) {
-                                        expandedSections - section.key
-                                    } else {
-                                        expandedSections + section.key
-                                    }
+                        TopicSectionCard(
+                            section = section,
+                            expanded = expanded,
+                            onToggle = {
+                                expandedSections = if (expanded) {
+                                    expandedSections - section.key
+                                } else {
+                                    expandedSections + section.key
                                 }
-                                .padding(
-                                    start = 4.dp + (section.depth * 12).dp,
-                                    end = 8.dp,
-                                    top = 10.dp,
-                                    bottom = 6.dp,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                section.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "${section.pages.size} ${if (section.pages.size == 1) "page" else "pages"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Icon(
-                                Icons.Filled.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Collapse section" else "Expand section",
-                                modifier = Modifier.rotate(if (expanded) 180f else 0f),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (expanded) {
-                        items(section.pages, key = { it.id }) { doc ->
-                            DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
-                        }
+                            },
+                            onOpenDocument = onOpenDocument,
+                        )
                     }
                 }
             }
@@ -419,48 +343,263 @@ private fun TopicBottomBar(
 }
 
 @Composable
-private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {    Card(
-        onClick = onClick,
+private fun TopicSummaryCard(
+    publication: PublicationEntity?,
+    documentCount: Int,
+    canRetryMissing: Boolean,
+    onRetryMissing: () -> Unit,
+) {
+    val release = publication?.releaseName?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+    val ready = publication?.status == "READY"
+    val count = publication?.docCount?.takeIf { it > 0 } ?: documentCount
+    val bytes = publication?.totalBytes ?: 0L
+    val missing = publication?.missingPages ?: 0
+
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                release?.let { label ->
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (ready) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                ) {
+                    Text(
+                        if (ready) "Offline" else "Not downloaded",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (ready) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 Text(
-                    text = doc.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    "${formatCount(count)} ${if (count == 1) "page" else "pages"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                buildString {
+                    if (bytes > 0) append(formatBytes(bytes))
+                    if (missing > 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append("$missing pages missing")
+                    }
+                    if (publication?.removedUpstream == true) {
+                        if (isNotEmpty()) append(" · ")
+                        append("removed upstream")
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (missing > 0 && canRetryMissing) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Some pages aren't on this device",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onRetryMissing) { Text("Retry") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopicSectionCard(
+    section: TopicSection,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+) {
+    val isRoot = section.depth == 0
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = (section.depth * 12).dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isRoot) {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        border = if (isRoot) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        },
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(18.dp)
+                        .clip(CircleShape)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isRoot) 0.9f else 0.45f)
+                        ),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    section.title,
+                    style = if (isRoot) {
+                        MaterialTheme.typography.titleMedium
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                doc.description?.takeIf { it.isNotBlank() }?.let { description ->
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                ) {
                     Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                val meta = listOfNotNull(
-                    doc.readingTimeMinutes?.let { "$it min read" },
-                    doc.topicType?.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Text(
-                        text = meta,
+                        "${section.pages.size} ${if (section.pages.size == 1) "page" else "pages"}",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse section" else "Expand section",
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    )
+                    section.pages.forEachIndexed { index, doc ->
+                        DocumentRow(doc = doc, onClick = { onOpenDocument(doc.id) })
+                        if (index != section.pages.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 14.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentRow(doc: DocumentEntity, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Article,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = doc.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                doc.readingTimeMinutes?.takeIf { it > 0 }?.let { "$it min read" },
+                doc.topicType?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

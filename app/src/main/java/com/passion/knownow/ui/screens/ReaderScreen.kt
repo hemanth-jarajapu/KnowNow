@@ -93,6 +93,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -266,6 +271,24 @@ fun ReaderScreen(
     // would immediately persist item 0 and wipe the very position it just restored.
     var trackProgress by remember(documentId) { mutableStateOf(false) }
     var progressIndex by remember(documentId) { mutableIntStateOf(0) }
+    val scrollProgress by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            if (total == 0) {
+                0f
+            } else {
+                val first = info.visibleItemsInfo.firstOrNull()
+                val within = if (first == null || first.size <= 0) {
+                    0f
+                } else {
+                    (-first.offset.toFloat() / first.size).coerceIn(0f, 1f)
+                }
+                ((listState.firstVisibleItemIndex + within) / total).coerceIn(0f, 1f)
+            }
+        }
+    }
+    val animatedScroll by animateFloatAsState(scrollProgress, label = "reader-scroll")
     LaunchedEffect(documentId, sections.size) {
         if (!restored && sections.isNotEmpty()) {
             val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
@@ -596,6 +619,37 @@ fun ReaderScreen(
                     )
                 }
 
+                // Completion scrollbar -------------------------------------------
+                AnimatedVisibility(
+                    visible = !state.loading && sections.isNotEmpty(),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
+                    Canvas(
+                        Modifier
+                            .fillMaxHeight()
+                            .padding(
+                                top = topInset + if (hideChrome) 12.dp else 72.dp,
+                                bottom = navBarBottom + 20.dp,
+                                end = 5.dp,
+                            )
+                            .width(4.dp),
+                    ) {
+                        val radius = CornerRadius(size.width / 2f, size.width / 2f)
+                        drawRoundRect(
+                            color = palette.muted.copy(alpha = 0.16f),
+                            size = Size(size.width, size.height),
+                            cornerRadius = radius,
+                        )
+                        drawRoundRect(
+                            color = palette.accent.copy(alpha = 0.85f),
+                            size = Size(size.width, size.height * animatedScroll),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+
                 // Floating chrome ------------------------------------------------
                 AnimatedVisibility(
                     visible = !hideChrome && !state.loading,
@@ -604,13 +658,12 @@ fun ReaderScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     Surface(color = palette.background, contentColor = palette.text) {
-                        Column {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 6.dp, end = 6.dp, top = topInset + 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 6.dp, top = topInset + 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             IconButton(onClick = onBackClick) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
@@ -620,16 +673,6 @@ fun ReaderScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
-                            )
-                        }
-                            val chromeProgress = if (sections.isEmpty()) 0f else {
-                                ((progressIndex - 1).coerceAtLeast(0) + 1).toFloat() / sections.size
-                            }
-                            LinearProgressIndicator(
-                                progress = { chromeProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                                color = palette.accent,
-                                trackColor = palette.muted.copy(alpha = 0.18f),
                             )
                         }
                     }
@@ -829,7 +872,10 @@ fun ReaderScreen(
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = navBarBottom + 92.dp),
+                        .padding(
+                            end = 18.dp,
+                            bottom = if (hideChrome) navBarBottom + 18.dp else navBarBottom + 92.dp,
+                        ),
                 ) {
                     SmallFloatingActionButton(
                         onClick = {

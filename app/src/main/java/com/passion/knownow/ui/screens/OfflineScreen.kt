@@ -94,6 +94,11 @@ private data class ReleaseGroup(
     val topics: List<PublicationEntity>,
 )
 
+private data class ReleaseTopicGroup(
+    val displayName: String,
+    val topics: List<PublicationEntity>,
+)
+
 /**
  * The user's downloaded library. Topics are grouped by release and shown as cards; page-level
  * navigation lives in the topic screen so this page stays scannable even for a 1,000-page topic.
@@ -218,6 +223,7 @@ fun OfflineScreen(
         if (!state.loading && state.topics.isNotEmpty()) {
             LibraryBottomBar(
                 topics = state.topics,
+                releases = state.releases,
                 selectedTopicId = selectedTopicId,
                 onSelectTopic = { selectedTopicId = it },
                 query = query,
@@ -230,6 +236,7 @@ fun OfflineScreen(
 @Composable
 private fun LibraryBottomBar(
     topics: List<PublicationEntity>,
+    releases: List<ReleaseEntity>,
     selectedTopicId: Long?,
     onSelectTopic: (Long?) -> Unit,
     query: String,
@@ -240,6 +247,21 @@ private fun LibraryBottomBar(
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val selectedTopic = topics.firstOrNull { it.id == selectedTopicId }
+    val releaseGroups = remember(topics, releases) {
+        val order = (releases.map { it.name } + topics.map { it.releaseName }).distinct()
+        order.mapNotNull { name ->
+            val items = topics.filter { it.releaseName == name }
+            if (items.isEmpty()) {
+                null
+            } else {
+                ReleaseTopicGroup(
+                    displayName = releases.firstOrNull { it.name == name }?.displayName
+                        ?: name.replaceFirstChar { it.uppercase() },
+                    topics = items,
+                )
+            }
+        }
+    }
 
     LaunchedEffect(filterOpen) {
         if (filterOpen) {
@@ -309,20 +331,29 @@ private fun LibraryBottomBar(
                             topicMenu = false
                         },
                     )
-                    topics.forEach { topic ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    topic.title,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            onClick = {
-                                onSelectTopic(topic.id)
-                                topicMenu = false
-                            },
+                    releaseGroups.forEach { group ->
+                        Text(
+                            group.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
                         )
+                        group.topics.forEach { topic ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        topic.title,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                onClick = {
+                                    onSelectTopic(topic.id)
+                                    topicMenu = false
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package com.passion.knownow.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,12 +99,10 @@ fun LibraryScreen(
         }
 
         if (latest != null) {
-            val topic = latest.topicTitle?.takeIf { it.isNotBlank() }
-            val subtitle = if (topic == null || topic.equals(latest.title, ignoreCase = true)) {
-                "${relativeTime(latest.lastReadAt)} · ${latest.progressPercent.times(100).toInt()}% read"
-            } else {
-                "$topic · ${relativeTime(latest.lastReadAt)}"
-            }
+            val topic = latest.topicTitle?.takeIf { it.isNotBlank() && !it.equals(latest.title, ignoreCase = true) }
+            val release = latest.releaseName?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            val subtitle = listOfNotNull(release, topic, relativeTime(latest.lastReadAt))
+                .joinToString(" · ")
             item {
                 ContinueReadingCard(
                     title = latest.title,
@@ -229,10 +228,20 @@ private fun ShortcutTile(
 
 @Composable
 private fun RecentDocRowCard(row: RecentDocRow, onClick: () -> Unit) {
+    val release = row.releaseName?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+    val topic = row.topicTitle?.takeIf {
+        it.isNotBlank() && !it.equals(row.title, ignoreCase = true)
+    }
+    val percent = (row.progressPercent.coerceIn(0f, 1f) * 100).toInt()
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
@@ -247,31 +256,74 @@ private fun RecentDocRowCard(row: RecentDocRow, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val meta = if (row.topicTitle.isNullOrBlank() || row.topicTitle.equals(row.title, ignoreCase = true)) {
-                    relativeTime(row.lastReadAt)
-                } else {
-                    "${row.topicTitle} · ${relativeTime(row.lastReadAt)}"
+                if (release != null || topic != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        release?.let { label ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        topic?.let { label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    }
                 }
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (row.progressPercent > 0f) {
-                    Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     LinearProgressIndicator(
                         progress = { row.progressPercent.coerceIn(0f, 1f) },
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .height(4.dp)
                             .clip(CircleShape),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "$percent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    buildString {
+                        append(relativeTime(row.lastReadAt))
+                        row.readingTimeMinutes?.takeIf { it > 0 }?.let { append(" · $it min read") }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

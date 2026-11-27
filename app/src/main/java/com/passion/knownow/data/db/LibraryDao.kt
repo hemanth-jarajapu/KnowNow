@@ -14,6 +14,8 @@ data class RecentDocRow(
     val canonicalUrl: String?,
     /** Null when the page came from a topic that is no longer in the catalogue. */
     val topicTitle: String?,
+    val releaseName: String?,
+    val readingTimeMinutes: Int?,
 )
 
 data class BookmarkRow(
@@ -51,7 +53,8 @@ interface LibraryDao {
         """
         SELECT d.id AS id, d.title AS title, d.localPath AS localPath, d.publicationId AS publicationId,
                p.progressPercent AS progressPercent, p.lastReadAt AS lastReadAt, d.canonicalUrl AS canonicalUrl,
-               pub.title AS topicTitle
+               pub.title AS topicTitle, pub.releaseName AS releaseName,
+               d.readingTimeMinutes AS readingTimeMinutes
         FROM reading_progress p
         INNER JOIN documents d ON d.id = p.documentId
         LEFT JOIN publications pub ON pub.id = d.publicationId

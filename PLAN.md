@@ -32,6 +32,11 @@
 > moves its field to the bottom, Topic moves refresh/delete/search into a dock, and Reader moves
 > previous/next plus its overflow menu into the reading bar.
 >
+> **Cards and reader polish (v0.8.0):** Library groups topics by release in its picker, Home
+> recently-read entries become information-rich cards, Topic uses summary and section cards that
+> preserve the hierarchy, and Reader moves completion to a vertical scrollbar with a lower
+> back-to-top button when the bottom bar is hidden.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
