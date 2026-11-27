@@ -38,3 +38,47 @@ fun parseBranches(json: String): List<BranchDto> {
 fun parseDefaultBranch(json: String): String? = runCatching {
     JSONObject(json).optString("default_branch").takeIf { it.isNotBlank() }
 }.getOrNull()
+
+/** A documentation family branch, in the order the upstream catalogue lists them. */
+data class ReleaseFamily(val branch: String, val label: String)
+
+/**
+ * The upstream `llms.txt` is the canonical source for which branches are real documentation
+ * releases. Its "Family-to-branch mapping" lists product families newest first and separates
+ * them from release-notes branches such as `mobile`, `store` and `other`.
+ */
+data class ReleaseCatalogue(
+    val families: List<ReleaseFamily>,
+    val latestBranch: String,
+)
+
+private val familyLine = Regex(
+    """^\s*-\s*"([^"]+)"\s*:\s*"[^"]+"\s*--\s*(.+?)\s*$""",
+)
+private val latestLine = Regex(
+    """^\s*-\s*"([^"]+)"\s+is the latest release\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Returns null when the text is not the catalogue format, so callers can fall back. */
+fun parseReleaseCatalogue(text: String): ReleaseCatalogue? {
+    val families = mutableListOf<ReleaseFamily>()
+    var latest: String? = null
+    text.lineSequence().forEach { line ->
+        latestLine.find(line)?.let { latest = it.groupValues[1] }
+        familyLine.find(line)?.let { match ->
+            val branch = match.groupValues[1]
+            val label = match.groupValues[2].trim()
+            if (label.contains("family", ignoreCase = true) &&
+                families.none { it.branch == branch }
+            ) {
+                families += ReleaseFamily(branch, label)
+            }
+        }
+    }
+    if (families.isEmpty()) return null
+    val latestBranch = latest
+        ?.takeIf { name -> families.any { it.branch == name } }
+        ?: families.first().branch
+    return ReleaseCatalogue(families = families, latestBranch = latestBranch)
+}

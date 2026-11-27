@@ -13,6 +13,9 @@ interface ReleaseDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ReleaseEntity>)
+
+    @Query("DELETE FROM releases")
+    suspend fun deleteAll()
 }
 
 @Dao

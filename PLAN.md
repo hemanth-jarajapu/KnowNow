@@ -21,6 +21,9 @@
 > current page slides and shrinks toward the swiped edge while the previous page expands back to
 > full size as the finger moves.
 >
+> **Release catalogue (v0.6.3):** Discover reads the upstream `llms.txt` family mapping and only
+> lists real documentation releases, dropping working branches and release-note branches.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

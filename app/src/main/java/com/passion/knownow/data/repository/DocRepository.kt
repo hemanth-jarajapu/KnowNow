@@ -10,6 +10,7 @@ import com.passion.knownow.data.network.GitHubApi
 import com.passion.knownow.data.network.RawApi
 import com.passion.knownow.data.network.parseBranches
 import com.passion.knownow.data.network.parseDefaultBranch
+import com.passion.knownow.data.network.parseReleaseCatalogue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -35,16 +36,40 @@ class DocRepository(
             page++
         }
 
-        val entities = branches.map { b ->
+        // Not every branch is a documentation release: the repository also keeps release-note
+        // branches (mobile, store, other) and working branches. Its llms.txt lists the real
+        // product families newest first, so use that as the allowlist rather than guessing
+        // from branch names.
+        val catalogue = defaultBranch?.let { branch ->
+            runCatching { parseReleaseCatalogue(rawApi.getText("$owner/$repo/$branch/llms.txt")) }
+                .getOrNull()
+        }
+        val familyBranches = catalogue?.families?.mapTo(mutableSetOf()) { it.branch }
+        val visible = if (familyBranches.isNullOrEmpty()) {
+            branches
+        } else {
+            branches.filter { it.name in familyBranches }
+        }
+        val latestBranch = catalogue?.latestBranch ?: defaultBranch
+
+        val entities = visible.map { b ->
             ReleaseEntity(
                 name = b.name,
                 displayName = b.name.replaceFirstChar { it.uppercase() },
                 commitSha = b.sha,
-                isLatest = b.name == defaultBranch,
+                isLatest = b.name == latestBranch,
                 syncedAt = System.currentTimeMillis(),
             )
         }
-        db.releaseDao().upsertAll(entities)
+        if (entities.isNotEmpty()) {
+            // Replace the catalogue atomically so branches that are no longer documented
+            // disappear from Discover. Downloaded topics are untouched; Library derives them
+            // from the publications table, not from this list.
+            db.withTransaction {
+                db.releaseDao().deleteAll()
+                db.releaseDao().upsertAll(entities)
+            }
+        }
     }
 
     suspend fun deletePublication(pub: PublicationEntity) {
