@@ -108,6 +108,11 @@
 > **Highlights on Home (v0.9.4):** the Home screen has a third shortcut tile for Highlights next
 > to Bookmarks and Notes, with a live count and a link to the saved passages.
 >
+> **Highlights in the reader (v0.9.5):** saved passages are tinted behind the text with a
+> translucent marker colour, drawn as a background span so the words stay readable. The markdown
+> renderer's text component applies the tint per text node by matching the most distinctive line
+> of each saved passage.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

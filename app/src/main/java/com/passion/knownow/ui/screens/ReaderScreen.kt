@@ -124,6 +124,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownText
+import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -473,8 +475,19 @@ fun ReaderScreen(
             listItemBottom = 5.dp,
             listIndent = 14.dp,
         )
-        val mdComponents = remember {
+        // The renderer calls this component for each plain-text node. Tinting the matching
+        // passage with a background span paints a marker pen behind the glyphs; the text
+        // itself is unchanged, so it stays fully readable.
+        val mdComponents = remember(highlights) {
             markdownComponents(
+                text = { model ->
+                    val content = model.node.getUnescapedTextInNode(model.content)
+                    MarkdownText(
+                        HighlightSpans.annotate(content, highlights),
+                        model.node,
+                        style = model.typography.text,
+                    )
+                },
                 codeBlock = { model -> ReaderCodeBlock(model) },
                 codeFence = { model -> ReaderCodeBlock(model) },
             )
