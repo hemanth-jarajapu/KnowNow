@@ -1,16 +1,13 @@
 package com.passion.knownow.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,30 +71,15 @@ private fun AppShell() {
     val downloads: DownloadsViewModel = viewModel()
     val downloadState by downloads.state.collectAsStateWithLifecycle()
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 840.dp
-        val showChrome = route == null || route in Routes.topLevel
-        val showTray = showChrome && downloadState.active.isNotEmpty() &&
-            route != Routes.DOWNLOADS
+    val showTray = route == null || route in Routes.topLevel
 
-        // Reserve room for the floating tray so it cannot cover a screen's bottom dock.
-        val traySpace by animateDpAsState(
-            targetValue = if (showTray) TRAY_SPACE else 0.dp,
-            label = "tray-space",
-        )
-        // On a phone the navigation bar belongs to the destination, so the tray rests directly
-        // on top of it. On a tablet there is no bottom bar, so it keeps a small margin.
-        val navBarOffset = if (showChrome && !expanded) NAV_BAR_HEIGHT else 0.dp
-        val trayMargin = if (expanded) 12.dp else 0.dp
-
-        Box(Modifier.fillMaxSize()) {
-            KnowNowNavigation(
-                navController = navController,
-                traySpace = traySpace,
-            )
-
+    // The shell only hosts the graph. The progress pill is supplied to the tab destinations
+    // and drawn inside their bottom bar, so nothing here overlaps or resizes the content.
+    Box(Modifier.fillMaxSize()) {
+        KnowNowNavigation(navController = navController) {
             DownloadTrayHost(
-                visible = showTray,
+                visible = showTray && downloadState.active.isNotEmpty() &&
+                    route != com.passion.knownow.ui.navigation.Routes.DOWNLOADS,
                 fraction = downloadState.fraction,
                 completed = downloadState.completedUnits,
                 total = downloadState.totalUnits,
@@ -105,19 +87,12 @@ private fun AppShell() {
                 waitingForWifi = downloadState.waitingForWifi,
                 onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = navBarOffset + trayMargin),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
 }
-
-/** Room for the floating download tray plus its margin above the navigation bar. */
-private val TRAY_SPACE = 76.dp
-
-/** Material 3 navigation bar height; used only to float the tray above it. */
-private val NAV_BAR_HEIGHT = 80.dp
 
 @Composable
 private fun DownloadTrayHost(
@@ -132,8 +107,8 @@ private fun DownloadTrayHost(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
         modifier = modifier,
     ) {
         DownloadTray(

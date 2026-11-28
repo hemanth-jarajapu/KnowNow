@@ -16,9 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -70,8 +68,8 @@ private const val NAV_ANIM_DURATION = 300
 @Composable
 fun KnowNowNavigation(
     navController: NavHostController = rememberNavController(),
-    /** Space reserved inside tab destinations for the floating download tray. */
-    traySpace: Dp = 0.dp,
+    /** Rendered inside every tab's bottom bar, directly above the navigation bar. */
+    tray: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val reduceMotion = remember {
@@ -131,7 +129,7 @@ fun KnowNowNavigation(
         },
     ) {
             page(Routes.HOME) {
-                TopLevelScaffold(Routes.HOME, navController, traySpace) { padding ->
+                TopLevelScaffold(Routes.HOME, navController, tray = tray) { padding ->
                     LibraryScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
@@ -143,7 +141,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.DISCOVER) {
-                TopLevelScaffold(Routes.DISCOVER, navController, traySpace) { padding ->
+                TopLevelScaffold(Routes.DISCOVER, navController, tray = tray) { padding ->
                     DiscoverScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
@@ -153,7 +151,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.LIBRARY) {
-                TopLevelScaffold(Routes.LIBRARY, navController, traySpace) { padding ->
+                TopLevelScaffold(Routes.LIBRARY, navController, tray = tray) { padding ->
                     OfflineScreen(
                         padding = padding,
                         onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
@@ -162,7 +160,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.SETTINGS) {
-                TopLevelScaffold(Routes.SETTINGS, navController, traySpace) { padding ->
+                TopLevelScaffold(Routes.SETTINGS, navController, tray = tray) { padding ->
                     SettingsScreen(
                         padding = padding,
                         onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
@@ -192,7 +190,7 @@ fun KnowNowNavigation(
                 )
             }
             page(Routes.SEARCH) {
-                TopLevelScaffold(Routes.SEARCH, navController, traySpace) { padding ->
+                TopLevelScaffold(Routes.SEARCH, navController, tray = tray) { padding ->
                     SearchScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },

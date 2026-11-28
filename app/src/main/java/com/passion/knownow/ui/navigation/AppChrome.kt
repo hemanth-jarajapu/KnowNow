@@ -1,14 +1,13 @@
 package com.passion.knownow.ui.navigation
 
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 
@@ -64,8 +62,11 @@ val appTopLevelDestinations = listOf(
 fun TopLevelScaffold(
     currentRoute: String?,
     navController: NavHostController,
-    /** Space reserved at the bottom of the content for the floating download tray. */
-    traySpace: Dp = 0.dp,
+    /**
+     * The download progress pill, rendered as part of the bottom bar so it is anchored to the
+     * navigation bar and the Scaffold reserves its height automatically.
+     */
+    tray: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -95,38 +96,40 @@ fun TopLevelScaffold(
                 modifier = Modifier.weight(1f),
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 bottomBar = {
-                    if (!expanded && !WindowInsets.isImeVisible) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            tonalElevation = 0.dp,
-                        ) {
-                            appTopLevelDestinations.forEach { destination ->
-                                NavigationBarItem(
-                                    selected = currentRoute == destination.route,
-                                    onClick = { navController.navigateToTab(destination.route) },
-                                    icon = {
-                                        Icon(
-                                            destination.icon,
-                                            contentDescription = destination.label,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    },
-                                    label = { Text(destination.label) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
-                                )
+                    // The pill and the navigation bar share one container. The Scaffold measures
+                    // the whole bottom bar, so the content above it moves up by exactly the
+                    // pill's height and the pill always sits directly on the bar.
+                    Column {
+                        tray()
+                        if (!expanded && !WindowInsets.isImeVisible) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                tonalElevation = 0.dp,
+                            ) {
+                                appTopLevelDestinations.forEach { destination ->
+                                    NavigationBarItem(
+                                        selected = currentRoute == destination.route,
+                                        onClick = { navController.navigateToTab(destination.route) },
+                                        icon = {
+                                            Icon(
+                                                destination.icon,
+                                                contentDescription = destination.label,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        },
+                                        label = { Text(destination.label) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
                 },
             ) { padding ->
-                // Reserve the tray's height inside the content only. Padding the NavHost
-                // instead would lift the navigation bar too and leave an empty strip below it.
-                Box(Modifier.fillMaxSize().padding(bottom = traySpace)) {
-                    content(padding)
-                }
+                content(padding)
             }
         }
     }

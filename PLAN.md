@@ -94,6 +94,13 @@
 > history), Storage, GitHub connection and About are all reachable directly. The redundant
 > detail screen and route were removed, and maintenance actions now confirm that they finished.
 >
+> **Bottom bar as one unit (v0.9.2):** the download progress pill was a floating overlay with a
+> hard-coded navigation-bar offset, so it overlapped the bar on some devices while a separate
+> padding value pushed the screen content around. It is now rendered inside the tab's bottom bar
+> directly above the navigation bar. The Scaffold measures the combined height, so the pill is
+> anchored by construction and the content moves up by exactly its height — no manual offsets,
+> no ad-hoc padding.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
