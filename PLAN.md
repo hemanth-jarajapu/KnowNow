@@ -113,6 +113,11 @@
 > renderer's text component applies the tint per text node by matching the most distinctive line
 > of each saved passage.
 >
+> **Highlight tint fix (v0.9.6):** the renderer's paragraph component builds its own annotated
+> string and never calls the text component, so the first version of the tint did not appear on
+> body text. The tint is now added in the paragraph component too, alongside the renderer's
+> inline formatting, with a stronger but still readable colour.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

@@ -123,6 +123,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.buildAnnotatedString
+import com.mikepenz.markdown.annotator.annotatorSettings
+import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownText
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
@@ -475,9 +478,9 @@ fun ReaderScreen(
             listItemBottom = 5.dp,
             listIndent = 14.dp,
         )
-        // The renderer calls this component for each plain-text node. Tinting the matching
-        // passage with a background span paints a marker pen behind the glyphs; the text
-        // itself is unchanged, so it stays fully readable.
+        // The renderer's paragraph component builds its own annotated string directly — it does
+        // not delegate to the text component — so the tint has to be added there. Building it
+        // the same way as the library keeps links, emphasis and inline code intact.
         val mdComponents = remember(highlights) {
             markdownComponents(
                 text = { model ->
@@ -486,6 +489,24 @@ fun ReaderScreen(
                         HighlightSpans.annotate(content, highlights),
                         model.node,
                         style = model.typography.text,
+                    )
+                },
+                paragraph = { model ->
+                    val styledText = buildAnnotatedString {
+                        pushStyle(model.typography.paragraph.toSpanStyle())
+                        buildMarkdownAnnotatedString(
+                            content = model.content,
+                            node = model.node,
+                            annotatorSettings = annotatorSettings(),
+                        )
+                        pop()
+                        with(HighlightSpans) { addHighlights(model.content, highlights) }
+                    }
+                    MarkdownText(
+                        styledText,
+                        model.node,
+                        style = model.typography.paragraph,
+                        sourceContent = model.content,
                     )
                 },
                 codeBlock = { model -> ReaderCodeBlock(model) },

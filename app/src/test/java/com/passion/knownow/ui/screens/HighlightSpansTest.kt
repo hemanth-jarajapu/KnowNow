@@ -60,8 +60,15 @@ class HighlightSpansTest {
 
     @Test
     fun `very short needles are ignored`() {
-        val result = HighlightSpans.annotate("a the and or", listOf(highlight("the")))
+        val result = HighlightSpans.annotate("an the and or", listOf(highlight("an")))
         assertEquals(0, result.spanStyles.size)
+    }
+
+    @Test
+    fun `a short but meaningful word is still highlighted`() {
+        val result = HighlightSpans.annotate("Use the API here.", listOf(highlight("API")))
+        assertEquals(1, result.spanStyles.size)
+        assertEquals(8, result.spanStyles[0].start)
     }
 
     @Test

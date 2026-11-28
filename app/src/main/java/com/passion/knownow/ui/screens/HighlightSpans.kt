@@ -17,10 +17,10 @@ import com.passion.knownow.data.db.HighlightEntity
 object HighlightSpans {
 
     /** Alpha low enough to keep body text, including links and inline code, legible. */
-    private const val BACKGROUND_ALPHA = 0.32f
+    private const val BACKGROUND_ALPHA = 0.45f
 
-    /** Shorter needles would tint almost every occurrence of a common word. */
-    private const val MIN_NEEDLE_LENGTH = 4
+    /** Two-letter fragments are too common to identify a saved passage. */
+    private const val MIN_NEEDLE_LENGTH = 3
 
     /**
      * The longest non-blank line of a saved passage. A selection usually spans several lines,
@@ -41,17 +41,26 @@ object HighlightSpans {
         if (content.isBlank() || highlights.isEmpty()) return AnnotatedString(content)
         return buildAnnotatedString {
             append(content)
-            highlights.forEach { highlight ->
-                val target = needle(highlight.text)
-                if (target.length < MIN_NEEDLE_LENGTH) return@forEach
-                val start = content.indexOf(target, ignoreCase = true)
-                if (start >= 0) {
-                    addStyle(
-                        SpanStyle(background = Color(highlight.color).copy(alpha = BACKGROUND_ALPHA)),
-                        start,
-                        start + target.length,
-                    )
-                }
+            addHighlights(content, highlights)
+        }
+    }
+
+    /**
+     * Adds the highlight backgrounds to an annotated string that has already been filled with
+     * the paragraph text, so the renderer's own inline formatting is preserved.
+     */
+    fun AnnotatedString.Builder.addHighlights(content: String, highlights: List<HighlightEntity>) {
+        if (content.isBlank() || highlights.isEmpty()) return
+        highlights.forEach { highlight ->
+            val target = needle(highlight.text)
+            if (target.length < MIN_NEEDLE_LENGTH) return@forEach
+            val start = content.indexOf(target, ignoreCase = true)
+            if (start >= 0) {
+                addStyle(
+                    SpanStyle(background = Color(highlight.color).copy(alpha = BACKGROUND_ALPHA)),
+                    start,
+                    start + target.length,
+                )
             }
         }
     }
