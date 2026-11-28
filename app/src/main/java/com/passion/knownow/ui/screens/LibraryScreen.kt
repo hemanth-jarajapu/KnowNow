@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import com.passion.knownow.ui.components.ContinueReadingCard
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.SectionHeader
 import com.passion.knownow.ui.components.relativeTime
+import com.passion.knownow.ui.theme.Mint
 
 /**
  * Home. One entry point per intent:
@@ -67,6 +69,7 @@ fun LibraryScreen(
     onOpenOffline: () -> Unit,
     onOpenNotes: () -> Unit,
     onOpenBookmarks: () -> Unit,
+    onOpenHighlights: () -> Unit,
 ) {
     val vm: LibraryViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -128,6 +131,15 @@ fun LibraryScreen(
                     onClick = onOpenNotes,
                     modifier = Modifier.weight(1f),
                 )
+                ShortcutTile(
+                    icon = Icons.Filled.Highlight,
+                    value = state.highlightCount.toString(),
+                    label = "Highlights",
+                    subLabel = if (state.highlightCount == 0) "Nothing marked" else "Marked passages",
+                    tint = Mint,
+                    onClick = onOpenHighlights,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -179,10 +191,10 @@ private fun ShortcutTile(
         shadowElevation = 1.dp,
         modifier = modifier,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 14.dp)) {
             Box(
                 Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
@@ -197,7 +209,7 @@ private fun ShortcutTile(
             Spacer(Modifier.height(10.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )

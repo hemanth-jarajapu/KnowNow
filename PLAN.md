@@ -105,6 +105,9 @@
 > release with collapsible headers, matching the Library. The GitHub token field is now always
 > masked — the reveal toggle was removed so a credential cannot be exposed on screen.
 >
+> **Highlights on Home (v0.9.4):** the Home screen has a third shortcut tile for Highlights next
+> to Bookmarks and Notes, with a live count and a link to the saved passages.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

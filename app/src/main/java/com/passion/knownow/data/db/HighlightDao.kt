@@ -40,6 +40,9 @@ interface HighlightDao {
     )
     fun observeAllWithDocument(): Flow<List<HighlightRow>>
 
+    @Query("SELECT COUNT(*) FROM highlights")
+    fun observeCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: HighlightEntity): Long
 

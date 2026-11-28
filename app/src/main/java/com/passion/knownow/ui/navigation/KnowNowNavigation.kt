@@ -137,6 +137,7 @@ fun KnowNowNavigation(
                         onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
                         onOpenNotes = { navController.navigate(Routes.NOTES) },
                         onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
+                        onOpenHighlights = { navController.navigate(Routes.HIGHLIGHTS) },
                     )
                 }
             }
