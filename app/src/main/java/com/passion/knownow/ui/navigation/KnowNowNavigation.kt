@@ -68,8 +68,6 @@ private const val NAV_ANIM_DURATION = 300
 @Composable
 fun KnowNowNavigation(
     navController: NavHostController = rememberNavController(),
-    /** Rendered inside every tab's bottom bar, directly above the navigation bar. */
-    tray: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val reduceMotion = remember {
@@ -90,17 +88,56 @@ fun KnowNowNavigation(
         startDestination = Routes.HOME,
         // Ordinary forward/back navigation uses standard Material motion. The scale-and-pivot
         // effects belong to predictive back only, where the system seeks the animation.
+        // Tab switches move along the bar: a tab left of Home enters from the left and sends
+        // the old page to the right; a tab on the right does the opposite. Other destinations
+        // keep the ordinary shorter transition.
         enterTransition = {
-            slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec)
+            val direction = tabDirection(
+                initialState.destination.route,
+                targetState.destination.route,
+            )
+            if (direction != null && direction != 0) {
+                slideInHorizontally(slideSpec) { width -> if (direction > 0) width else -width } +
+                    fadeIn(fadeSpec)
+            } else {
+                slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec)
+            }
         },
         exitTransition = {
-            slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec)
+            val direction = tabDirection(
+                initialState.destination.route,
+                targetState.destination.route,
+            )
+            if (direction != null && direction != 0) {
+                slideOutHorizontally(slideSpec) { width -> if (direction > 0) -width else width } +
+                    fadeOut(fadeSpec)
+            } else {
+                slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec)
+            }
         },
         popEnterTransition = {
-            slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)
+            val direction = tabDirection(
+                initialState.destination.route,
+                targetState.destination.route,
+            )
+            if (direction != null && direction != 0) {
+                slideInHorizontally(slideSpec) { width -> if (direction > 0) width else -width } +
+                    fadeIn(fadeSpec)
+            } else {
+                slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)
+            }
         },
         popExitTransition = {
-            slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec)
+            val direction = tabDirection(
+                initialState.destination.route,
+                targetState.destination.route,
+            )
+            if (direction != null && direction != 0) {
+                slideOutHorizontally(slideSpec) { width -> if (direction > 0) -width else width } +
+                    fadeOut(fadeSpec)
+            } else {
+                slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec)
+            }
         },
         // Predictive back: these transitions are seeked directly by the system gesture,
         // so every pixel of the drag maps to the animation progress.
@@ -129,7 +166,7 @@ fun KnowNowNavigation(
         },
     ) {
             page(Routes.HOME) {
-                TopLevelScaffold(Routes.HOME, navController, tray = tray) { padding ->
+                TopLevelScaffold { padding ->
                     LibraryScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
@@ -142,7 +179,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.DISCOVER) {
-                TopLevelScaffold(Routes.DISCOVER, navController, tray = tray) { padding ->
+                TopLevelScaffold { padding ->
                     DiscoverScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
@@ -152,7 +189,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.LIBRARY) {
-                TopLevelScaffold(Routes.LIBRARY, navController, tray = tray) { padding ->
+                TopLevelScaffold { padding ->
                     OfflineScreen(
                         padding = padding,
                         onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
@@ -161,7 +198,7 @@ fun KnowNowNavigation(
                 }
             }
             page(Routes.SETTINGS) {
-                TopLevelScaffold(Routes.SETTINGS, navController, tray = tray) { padding ->
+                TopLevelScaffold { padding ->
                     SettingsScreen(
                         padding = padding,
                         onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
@@ -191,7 +228,7 @@ fun KnowNowNavigation(
                 )
             }
             page(Routes.SEARCH) {
-                TopLevelScaffold(Routes.SEARCH, navController, tray = tray) { padding ->
+                TopLevelScaffold { padding ->
                     SearchScreen(
                         padding = padding,
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },

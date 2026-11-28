@@ -6,13 +6,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.passion.knownow.ui.navigation.AppNavigationBar
+import com.passion.knownow.ui.navigation.AppNavigationRail
 import com.passion.knownow.ui.navigation.KnowNowNavigation
 import com.passion.knownow.ui.navigation.Routes
 import com.passion.knownow.ui.screens.DownloadsViewModel
@@ -38,13 +44,9 @@ import com.passion.knownow.ui.screens.SettingsViewModel
 import com.passion.knownow.ui.theme.KnowNowTheme
 
 /**
- * The app shell deliberately does not own navigation chrome.
- *
- * The old shell swapped its navigation bar and status-bar padding the instant the route
- * changed. Because Navigation Compose renders the outgoing and incoming destinations at the
- * same time, that resize moved the outgoing page mid-transition and drew the two pages at
- * different vertical offsets. Each tab destination now owns its own chrome in
- * [com.passion.knownow.ui.navigation.TopLevelScaffold], so the NavHost's bounds stay fixed.
+ * The app shell owns the fixed chrome: the bottom bar (or rail) and the download tray are
+ * siblings of the NavHost, so tab switches move only the page content. The chrome's visibility
+ * is animated when a page outside the tabs is opened, which keeps that transition smooth too.
  */
 @Composable
 fun KnowNowApp() {
@@ -62,34 +64,63 @@ fun KnowNowApp() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppShell() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    val showChrome = route == null || route in Routes.topLevel
 
     val downloads: DownloadsViewModel = viewModel()
     val downloadState by downloads.state.collectAsStateWithLifecycle()
+    val showTray = showChrome && downloadState.active.isNotEmpty() &&
+        route != com.passion.knownow.ui.navigation.Routes.DOWNLOADS
 
-    val showTray = route == null || route in Routes.topLevel
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 840.dp
+        Row(Modifier.fillMaxSize()) {
+            if (expanded && showChrome) {
+                AppNavigationRail(
+                    currentRoute = route,
+                    navController = navController,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                )
+            }
+            Column(Modifier.weight(1f).fillMaxSize()) {
+                // Only this area participates in the NavHost transition. The bar and the tray
+                // are siblings outside it, so switching tabs never animates them.
+                Box(Modifier.weight(1f).fillMaxSize()) {
+                    KnowNowNavigation(navController = navController)
+                }
 
-    // The shell only hosts the graph. The progress pill is supplied to the tab destinations
-    // and drawn inside their bottom bar, so nothing here overlaps or resizes the content.
-    Box(Modifier.fillMaxSize()) {
-        KnowNowNavigation(navController = navController) {
-            DownloadTrayHost(
-                visible = showTray && downloadState.active.isNotEmpty() &&
-                    route != com.passion.knownow.ui.navigation.Routes.DOWNLOADS,
-                fraction = downloadState.fraction,
-                completed = downloadState.completedUnits,
-                total = downloadState.totalUnits,
-                running = downloadState.isRunning,
-                waitingForWifi = downloadState.waitingForWifi,
-                onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+                DownloadTrayHost(
+                    visible = showTray,
+                    fraction = downloadState.fraction,
+                    completed = downloadState.completedUnits,
+                    total = downloadState.totalUnits,
+                    running = downloadState.isRunning,
+                    waitingForWifi = downloadState.waitingForWifi,
+                    onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+
+                AnimatedVisibility(
+                    visible = showChrome && !expanded,
+                    enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                ) {
+                    AppNavigationBar(
+                        currentRoute = route,
+                        navController = navController,
+                        modifier = Modifier.navigationBarsPadding(),
+                    )
+                }
+            }
         }
     }
 }

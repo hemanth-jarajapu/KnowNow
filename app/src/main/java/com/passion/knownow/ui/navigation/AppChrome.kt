@@ -1,10 +1,8 @@
 package com.passion.knownow.ui.navigation
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
@@ -26,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -37,8 +36,8 @@ data class AppDestination(
 )
 
 /**
- * The five tab destinations. Kept next to the navigation graph so that the chrome and the
- * destinations cannot drift apart.
+ * The five tab destinations, in reading order from left of Home to right of Home. The order is
+ * used to pick the direction of tab transitions.
  */
 val appTopLevelDestinations = listOf(
     AppDestination(Routes.DISCOVER, "Discover", Icons.Filled.Explore),
@@ -48,89 +47,93 @@ val appTopLevelDestinations = listOf(
     AppDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
+/** Position of a tab in the bar, or null for a non-tab destination. */
+fun tabIndex(route: String?): Int? =
+    appTopLevelDestinations.indexOfFirst { it.route == route }.takeIf { it >= 0 }
+
 /**
- * Chrome for a tab destination.
- *
- * The chrome lives here, on the destination, and not in a shell above the NavHost. A shell
- * that hides its navigation bar and removes its status-bar padding when the route changes
- * resizes the NavHost while the enter/exit animation is running: the outgoing page jumps and
- * the two pages render at different vertical offsets. Owning the chrome here keeps the
- * NavHost's bounds fixed, so transitions only move the pages themselves.
+ * How far a tab switch moves, positive to the right of Home and negative to its left.
+ * Null when either end is not a tab, so normal pages keep their ordinary transitions.
  */
-@OptIn(ExperimentalLayoutApi::class)
+fun tabDirection(from: String?, to: String?): Int? {
+    val start = tabIndex(from) ?: return null
+    val end = tabIndex(to) ?: return null
+    return end - start
+}
+
+/**
+ * The tab content. The navigation bar and rail are owned by the shell, outside the NavHost, so
+ * they stay fixed while the page behind them changes.
+ */
 @Composable
 fun TopLevelScaffold(
-    currentRoute: String?,
-    navController: NavHostController,
-    /**
-     * The download progress pill, rendered as part of the bottom bar so it is anchored to the
-     * navigation bar and the Scaffold reserves its height automatically.
-     */
-    tray: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 840.dp
-        Row(Modifier.fillMaxSize()) {
-            if (expanded) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    appTopLevelDestinations.forEach { destination ->
-                        NavigationRailItem(
-                            selected = currentRoute == destination.route,
-                            onClick = { navController.navigateToTab(destination.route) },
-                            icon = {
-                                Icon(
-                                    destination.icon,
-                                    contentDescription = destination.label,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            },
-                            label = { Text(destination.label) },
-                        )
-                    }
-                }
-            }
-            Scaffold(
-                modifier = Modifier.weight(1f),
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                bottomBar = {
-                    // The pill and the navigation bar share one container. The Scaffold measures
-                    // the whole bottom bar, so the content above it moves up by exactly the
-                    // pill's height and the pill always sits directly on the bar.
-                    Column {
-                        tray()
-                        if (!expanded && !WindowInsets.isImeVisible) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 0.dp,
-                            ) {
-                                appTopLevelDestinations.forEach { destination ->
-                                    NavigationBarItem(
-                                        selected = currentRoute == destination.route,
-                                        onClick = { navController.navigateToTab(destination.route) },
-                                        icon = {
-                                            Icon(
-                                                destination.icon,
-                                                contentDescription = destination.label,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                        },
-                                        label = { Text(destination.label) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    }
+    Scaffold(
+        containerColor = Color.Transparent,
+        content = content,
+    )
+}
+
+/** The fixed bottom bar. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AppNavigationBar(
+    currentRoute: String?,
+    navController: NavHostController,
+    modifier: Modifier = Modifier,
+) {
+    if (WindowInsets.isImeVisible) return
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        modifier = modifier,
+    ) {
+        appTopLevelDestinations.forEach { destination ->
+            NavigationBarItem(
+                selected = currentRoute == destination.route,
+                onClick = { navController.navigateToTab(destination.route) },
+                icon = {
+                    Icon(
+                        destination.icon,
+                        contentDescription = destination.label,
+                        modifier = Modifier.size(22.dp),
+                    )
                 },
-            ) { padding ->
-                content(padding)
-            }
+                label = { Text(destination.label) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                ),
+            )
+        }
+    }
+}
+
+/** The fixed rail used on wide screens. */
+@Composable
+fun AppNavigationRail(
+    currentRoute: String?,
+    navController: NavHostController,
+    modifier: Modifier = Modifier,
+) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier,
+    ) {
+        appTopLevelDestinations.forEach { destination ->
+            NavigationRailItem(
+                selected = currentRoute == destination.route,
+                onClick = { navController.navigateToTab(destination.route) },
+                icon = {
+                    Icon(
+                        destination.icon,
+                        contentDescription = destination.label,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+                label = { Text(destination.label) },
+            )
         }
     }
 }

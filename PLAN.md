@@ -118,6 +118,12 @@
 > body text. The tint is now added in the paragraph component too, alongside the renderer's
 > inline formatting, with a stronger but still readable colour.
 >
+> **Fixed navigation chrome (v0.9.7):** the bottom bar and rail now live in the app shell, outside
+> the NavHost, so switching tabs animates only the page and leaves the bar in place. Tab switches
+> follow the order of the bar: tabs to the left of Home enter from and leave to the left, tabs to
+> the right enter from and leave to the right. The bar animates away smoothly when a page outside
+> the tabs is opened.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
