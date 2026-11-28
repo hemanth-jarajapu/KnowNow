@@ -4,15 +4,22 @@ import android.content.Context
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.passion.knownow.data.db.KnowNowDatabase
 import com.passion.knownow.data.network.GitHubApi
 import com.passion.knownow.data.network.HttpFetcher
 import com.passion.knownow.data.network.RawApi
 import com.passion.knownow.data.repository.DocRepository
+import com.passion.knownow.data.repository.GlossaryRepository
 import com.passion.knownow.data.repository.DownloadRepository
 import com.passion.knownow.data.repository.SearchRepository
 import com.passion.knownow.data.repository.StudyRepository
+import com.passion.knownow.data.work.GlossarySyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -147,7 +154,28 @@ object ServiceLocator {
     }
 
     val studyRepository: StudyRepository by lazy { StudyRepository(database) }
-    val searchRepository: SearchRepository by lazy { SearchRepository(database) }
+    val glossaryRepository: GlossaryRepository by lazy {
+        GlossaryRepository(appContext.filesDir) {
+            database.releaseDao().observeAll().first().firstOrNull { it.isLatest }?.name
+                ?: database.releaseDao().observeAll().first().firstOrNull()?.name
+        }
+    }
+    val searchRepository: SearchRepository by lazy { SearchRepository(database, glossaryRepository) }
+
+    /** Silent, bounded refresh of the small glossary file used for query expansion. */
+    fun enqueueGlossarySync(release: String) {
+        val request = OneTimeWorkRequestBuilder<GlossarySyncWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    // Non-essential refresh: never spend mobile data on it.
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .build()
+            )
+            .setInputData(workDataOf(GlossarySyncWorker.KEY_RELEASE to release))
+            .build()
+        WorkManager.getInstance(appContext)
+            .enqueueUniqueWork("knownow_glossary_sync", ExistingWorkPolicy.KEEP, request)
+    }
 
     val context: Context get() = appContext
     val dataStore get() = appContext.settingsDataStore

@@ -40,7 +40,7 @@ class SearchViewModel : ViewModel() {
                 flowOf(emptyList())
             } else {
                 _searching.value = true
-                repository.search(q, q.toFtsQuery())
+                repository.search(q)
                     .onCompletion { _searching.value = false }
             }
         }
@@ -61,16 +61,4 @@ class SearchViewModel : ViewModel() {
     fun clear() {
         _query.value = ""
     }
-
-    /**
-     * FTS4 treats punctuation as operators. Quoting each term and adding a prefix wildcard
-     * gives the "type a few letters" behaviour people expect from docs search while keeping
-     * arbitrary user input from turning into a syntax error.
-     */
-    private fun String.toFtsQuery(): String = trim()
-        // Identifiers such as `sys_user` and `com.glide.awa` are tokenised into words by
-        // SQLite, so split on punctuation as well as whitespace and require every word.
-        .split(Regex("""[^A-Za-z0-9]+"""))
-        .filter { it.isNotBlank() }
-        .joinToString(" ") { term -> "\"$term\"*" }
 }

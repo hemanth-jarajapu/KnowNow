@@ -4,6 +4,7 @@ import android.app.Application
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.repository.SearchIndexer
 import com.passion.knownow.data.work.DownloadNotifications
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class KnowNowApplication : Application() {
@@ -20,6 +21,14 @@ class KnowNowApplication : Application() {
         // can never cancel its own job.
         ServiceLocator.appScope.launch {
             runCatching { ServiceLocator.downloadRepository.recoverStuckTasks() }
+        }
+        // One ~135 KB file for offline query expansion. The worker is unique, connected-only,
+        // and skips the fetch when a fresh copy (or the downloaded topic) is already present.
+        ServiceLocator.appScope.launch {
+            val releases = runCatching {
+                ServiceLocator.database.releaseDao().observeAll().first()
+            }.getOrDefault(emptyList())
+            releases.firstOrNull { it.isLatest }?.name?.let(ServiceLocator::enqueueGlossarySync)
         }
     }
 }

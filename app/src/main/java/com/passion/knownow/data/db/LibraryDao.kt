@@ -47,6 +47,12 @@ data class SearchRow(
     val snippet: String? = null,
 )
 
+/** Ranking pass: only the row id and the statistics BM25 needs, no snippets or joins. */
+data class FtsRankRow(
+    val rowid: Long,
+    val matchInfo: ByteArray,
+)
+
 @Dao
 interface LibraryDao {
     @Query(
@@ -138,9 +144,24 @@ interface LibraryDao {
     fun searchDocs(q: String): Flow<List<SearchRow>>
 
     /**
-     * Full-text search over page bodies. `snippet` returns the matching passage with the
-     * markers the UI turns into highlights, so a hit inside a long reference table is still
-     * explainable instead of being an opaque title.
+     * First pass of full-text search: row ids plus FTS4 match statistics. No joins and no
+     * `snippet()` here - those are only paid for the handful of rows that survive ranking.
+     */
+    @Query(
+        """
+        SELECT document_fts.rowid AS rowid,
+               matchinfo(document_fts, 'pcnalx') AS matchInfo
+        FROM document_fts
+        WHERE document_fts MATCH :q
+        LIMIT :limit
+        """
+    )
+    suspend fun rankFts(q: String, limit: Int): List<FtsRankRow>
+
+    /**
+     * Second pass: materialise the winning rows with a highlighted passage. Keeping the
+     * MATCH clause in this query is what makes `snippet()` work; restricting by rowid keeps
+     * the work proportional to the results shown, not to the whole matching set.
      */
     @Query(
         """
@@ -150,16 +171,16 @@ interface LibraryDao {
         FROM document_fts
         INNER JOIN documents d ON d.id = document_fts.rowid
         INNER JOIN publications pub ON pub.id = d.publicationId
-        WHERE document_fts MATCH :q
-        ORDER BY
-            CASE
-                WHEN instr(lower(d.title), lower(:term)) > 0 THEN 0
-                WHEN instr(lower(IFNULL(d.description, '')), lower(:term)) > 0 THEN 1
-                ELSE 2
-            END,
-            d.title ASC
+        WHERE document_fts MATCH :q AND document_fts.rowid IN (:ids)
         LIMIT 100
         """
     )
-    fun searchFts(q: String, term: String): Flow<List<SearchRow>>
+    suspend fun fetchFtsRows(q: String, ids: List<Long>): List<SearchRow>
+
+    /** Small, cheap signals that make a page the user already cares about float upwards. */
+    @Query("SELECT documentId FROM bookmarks LIMIT 500")
+    suspend fun bookmarkedIds(): List<Long>
+
+    @Query("SELECT documentId FROM reading_progress WHERE lastReadAt > :since ORDER BY lastReadAt DESC LIMIT 500")
+    suspend fun recentlyReadIds(since: Long): List<Long>
 }

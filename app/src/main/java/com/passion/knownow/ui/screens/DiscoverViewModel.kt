@@ -174,6 +174,7 @@ class DiscoverViewModel : ViewModel() {
             _input.update { it.copy(syncing = true, error = null) }
             try {
                 repository.syncReleases(DocsSourceConfig.OWNER, DocsSourceConfig.REPO)
+                scheduleGlossarySync()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -193,6 +194,7 @@ class DiscoverViewModel : ViewModel() {
             _input.update { it.copy(syncing = true, error = null) }
             try {
                 repository.syncReleases(DocsSourceConfig.OWNER, DocsSourceConfig.REPO)
+                scheduleGlossarySync()
                 val release = _input.value.selectedRelease
                 if (release != null) {
                     repository.fetchPublications(DocsSourceConfig.OWNER, DocsSourceConfig.REPO, release)
@@ -205,6 +207,13 @@ class DiscoverViewModel : ViewModel() {
                 _input.update { it.copy(syncing = false) }
             }
         }
+    }
+
+    /** The small glossary file is refreshed alongside the catalogue, not on every search. */
+    private suspend fun scheduleGlossarySync() {
+        val latest = ServiceLocator.database.releaseDao().observeAll().firstOrNull()
+            ?.firstOrNull { it.isLatest }?.name ?: return
+        ServiceLocator.enqueueGlossarySync(latest)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
