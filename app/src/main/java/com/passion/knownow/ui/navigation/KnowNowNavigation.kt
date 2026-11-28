@@ -35,20 +35,20 @@ import com.passion.knownow.ui.screens.NotesScreen
 import com.passion.knownow.ui.screens.OfflineScreen
 import com.passion.knownow.ui.screens.ReaderScreen
 import com.passion.knownow.ui.screens.SearchScreen
+import com.passion.knownow.ui.screens.SettingsHubScreen
 import com.passion.knownow.ui.screens.SettingsScreen
 import com.passion.knownow.ui.screens.StorageScreen
 import com.passion.knownow.ui.screens.TopicScreen
-import com.passion.knownow.ui.screens.YouScreen
 
 object Routes {
     const val HOME = "home"
     const val DISCOVER = "discover"
     const val LIBRARY = "library"
     const val SEARCH = "search"
-    const val YOU = "you"
+    const val SETTINGS = "settings"
 
     const val DOWNLOADS = "downloads"
-    const val SETTINGS = "settings"
+    const val SETTINGS_DETAIL = "settings_detail"
     const val STORAGE = "storage"
     const val NOTES = "notes"
     const val BOOKMARKS = "bookmarks"
@@ -61,7 +61,7 @@ object Routes {
     const val TOPIC = "topic/{publicationId}"
     fun topic(publicationId: Long) = "topic/$publicationId"
 
-    val topLevel = setOf(HOME, DISCOVER, LIBRARY, SEARCH, YOU)
+    val topLevel = setOf(HOME, DISCOVER, LIBRARY, SEARCH, SETTINGS)
 }
 
 private const val NAV_ANIM_DURATION = 300
@@ -162,16 +162,12 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
                 )
             }
-            page(Routes.YOU) {
-                YouScreen(
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            page(Routes.SETTINGS) {
+                SettingsHubScreen(
+                    onOpenAppearance = { navController.navigate(Routes.SETTINGS_DETAIL) },
                     onOpenStorage = { navController.navigate(Routes.STORAGE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                    onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
-                    onOpenNotes = { navController.navigate(Routes.NOTES) },
-                    onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
-                    onOpenHighlights = { navController.navigate(Routes.HIGHLIGHTS) },
                 )
             }
             page(Routes.DOWNLOADS) {
@@ -199,7 +195,7 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
-            page(Routes.SETTINGS) {
+            page(Routes.SETTINGS_DETAIL) {
                 SettingsScreen(onBackClick = { navController.popBackStack() })
             }
             page(Routes.STORAGE) {

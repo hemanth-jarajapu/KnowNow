@@ -74,6 +74,11 @@
 > release alphabetically, the "Select all" label is no longer invisible against the selection
 > bar, and the last lint warnings are gone.
 >
+> **Settings tab (v0.8.8):** the You tab is now Settings and uses a gear icon. The reading-content
+> links (Library, Bookmarks, Notes, Highlights) are gone — those screens are already reachable
+> from the bottom tabs and Home — and the remaining app controls are grouped into Appearance,
+> Offline content and About. The page no longer repeats the page and topic counts.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

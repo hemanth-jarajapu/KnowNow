@@ -28,8 +28,8 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +75,7 @@ private val topLevelDestinations = listOf(
     TopLevelDestination(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
     TopLevelDestination(Routes.HOME, "Home", Icons.Filled.Home),
     TopLevelDestination(Routes.SEARCH, "Search", Icons.Filled.Search),
-    TopLevelDestination(Routes.YOU, "You", Icons.Filled.Person),
+    TopLevelDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
 @Composable
