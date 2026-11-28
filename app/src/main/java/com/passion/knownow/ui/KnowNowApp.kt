@@ -6,49 +6,29 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,28 +36,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.passion.knownow.ui.navigation.KnowNowNavigation
 import com.passion.knownow.ui.navigation.Routes
-import com.passion.knownow.ui.navigation.navigateToTab
 import com.passion.knownow.ui.screens.DownloadsViewModel
 import com.passion.knownow.ui.screens.SettingsViewModel
 import com.passion.knownow.ui.theme.KnowNowTheme
 
-private data class TopLevelDestination(
-    val route: String,
-    val label: String,
-    val icon: ImageVector,
-)
-
-/** Room for the floating download tray plus its margin above the navigation bar. */
-private val TRAY_SPACE = 76.dp
-
-private val topLevelDestinations = listOf(
-    TopLevelDestination(Routes.DISCOVER, "Discover", Icons.Filled.Explore),
-    TopLevelDestination(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
-    TopLevelDestination(Routes.HOME, "Home", Icons.Filled.Home),
-    TopLevelDestination(Routes.SEARCH, "Search", Icons.Filled.Search),
-    TopLevelDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
-)
-
+/**
+ * The app shell deliberately does not own navigation chrome.
+ *
+ * The old shell swapped its navigation bar and status-bar padding the instant the route
+ * changed. Because Navigation Compose renders the outgoing and incoming destinations at the
+ * same time, that resize moved the outgoing page mid-transition and drew the two pages at
+ * different vertical offsets. Each tab destination now owns its own chrome in
+ * [com.passion.knownow.ui.navigation.TopLevelScaffold], so the NavHost's bounds stay fixed.
+ */
 @Composable
 fun KnowNowApp() {
     val settings: SettingsViewModel = viewModel()
@@ -94,118 +65,59 @@ fun KnowNowApp() {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppShell() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
-    val showChrome = route == null || route in Routes.topLevel
-    // The keyboard replaces the bottom navigation so bottom action docks sit directly above it
-    // instead of leaving an empty strip where the navigation bar was.
-    val imeVisible = WindowInsets.isImeVisible
 
     val downloads: DownloadsViewModel = viewModel()
     val downloadState by downloads.state.collectAsStateWithLifecycle()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 840.dp
+        val showChrome = route == null || route in Routes.topLevel
+        val showTray = showChrome && downloadState.active.isNotEmpty() &&
+            route != Routes.DOWNLOADS
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (showChrome && !expanded && !imeVisible) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp,
-                    ) {
-                        topLevelDestinations.forEach { destination ->
-                            NavigationBarItem(
-                                selected = route == destination.route,
-                                onClick = { navController.navigateToTab(destination.route) },
-                                icon = {
-                                    Icon(
-                                        destination.icon,
-                                        contentDescription = destination.label,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                },
-                                label = { Text(destination.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                ),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if (showChrome && expanded) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .navigationBarsPadding(),
-                    ) {
-                        topLevelDestinations.forEach { destination ->
-                            NavigationRailItem(
-                                selected = route == destination.route,
-                                onClick = { navController.navigateToTab(destination.route) },
-                                icon = {
-                                    Icon(
-                                        destination.icon,
-                                        contentDescription = destination.label,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                },
-                                label = { Text(destination.label) },
-                            )
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .then(if (showChrome) Modifier.statusBarsPadding() else Modifier)
-                ) {
-                    val showTray = showChrome && downloadState.active.isNotEmpty() &&
-                        route != Routes.DOWNLOADS
-                    // The tray floats over the page. Its height is reserved so it cannot cover
-                    // the bottom dock, which holds the release picker, the filter and the
-                    // overflow menu — the controls the user needs most while a download runs.
-                    val traySpace by animateDpAsState(
-                        targetValue = if (showTray) TRAY_SPACE else 0.dp,
-                        label = "tray-space",
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(bottom = traySpace)
-                    ) {
-                        KnowNowNavigation(navController = navController)
-                    }
+        // Reserve room for the floating tray so it cannot cover a screen's bottom dock.
+        val traySpace by animateDpAsState(
+            targetValue = if (showTray) TRAY_SPACE else 0.dp,
+            label = "tray-space",
+        )
+        // On a phone the navigation bar belongs to the destination, so the tray rests directly
+        // on top of it. On a tablet there is no bottom bar, so it keeps a small margin.
+        val navBarOffset = if (showChrome && !expanded) NAV_BAR_HEIGHT else 0.dp
+        val trayMargin = if (expanded) 12.dp else 0.dp
 
-                    DownloadTrayHost(
-                        visible = showTray,
-                        fraction = downloadState.fraction,
-                        completed = downloadState.completedUnits,
-                        total = downloadState.totalUnits,
-                        running = downloadState.isRunning,
-                        waitingForWifi = downloadState.waitingForWifi,
-                        onClick = { navController.navigate(Routes.DOWNLOADS) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-            }
+        Box(Modifier.fillMaxSize()) {
+            KnowNowNavigation(
+                navController = navController,
+                traySpace = traySpace,
+            )
+
+            DownloadTrayHost(
+                visible = showTray,
+                fraction = downloadState.fraction,
+                completed = downloadState.completedUnits,
+                total = downloadState.totalUnits,
+                running = downloadState.isRunning,
+                waitingForWifi = downloadState.waitingForWifi,
+                onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navBarOffset + trayMargin),
+            )
         }
     }
 }
+
+/** Room for the floating download tray plus its margin above the navigation bar. */
+private val TRAY_SPACE = 76.dp
+
+/** Material 3 navigation bar height; used only to float the tray above it. */
+private val NAV_BAR_HEIGHT = 80.dp
 
 @Composable
 private fun DownloadTrayHost(

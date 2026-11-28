@@ -40,13 +40,14 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun SettingsHubScreen(
+    padding: PaddingValues = PaddingValues(),
     onOpenAppearance: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

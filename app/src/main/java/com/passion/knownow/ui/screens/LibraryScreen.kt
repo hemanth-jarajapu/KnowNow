@@ -61,6 +61,7 @@ import com.passion.knownow.ui.components.relativeTime
  */
 @Composable
 fun LibraryScreen(
+    padding: PaddingValues = PaddingValues(),
     onOpenDocument: (Long) -> Unit,
     onBrowse: () -> Unit,
     onOpenOffline: () -> Unit,
@@ -77,7 +78,7 @@ fun LibraryScreen(
     val hasDownloads = state.documentCount > 0
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

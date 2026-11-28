@@ -109,6 +109,7 @@ private data class ReleaseOption(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OfflineScreen(
+    padding: PaddingValues = PaddingValues(),
     onOpenTopic: (Long) -> Unit,
     onDiscover: () -> Unit,
 ) {
@@ -165,7 +166,7 @@ fun OfflineScreen(
         { release: String -> state.topics.count { it.releaseName == release } }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
     LazyColumn(
         modifier = Modifier.weight(1f),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),

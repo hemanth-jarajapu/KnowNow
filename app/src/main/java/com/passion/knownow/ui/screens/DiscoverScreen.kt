@@ -104,6 +104,7 @@ import com.passion.knownow.ui.components.formatBytes
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(
+    padding: PaddingValues = PaddingValues(),
     onOpenDocument: (Long) -> Unit,
     onOpenTopic: (Long) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -112,7 +113,7 @@ fun DiscoverScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     var showDownloadAll by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
         DiscoverHeader()
 
         when {

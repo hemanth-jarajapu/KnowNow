@@ -16,6 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -67,7 +70,11 @@ object Routes {
 private const val NAV_ANIM_DURATION = 300
 
 @Composable
-fun KnowNowNavigation(navController: NavHostController = rememberNavController()) {
+fun KnowNowNavigation(
+    navController: NavHostController = rememberNavController(),
+    /** Space reserved inside tab destinations for the floating download tray. */
+    traySpace: Dp = 0.dp,
+) {
     val context = LocalContext.current
     val reduceMotion = remember {
         runCatching {
@@ -79,40 +86,25 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
         }.getOrDefault(false)
     }
     val navDuration = if (reduceMotion) 0 else NAV_ANIM_DURATION
-    val shortDuration = if (reduceMotion) 0 else 200
+    val slideSpec = tween<IntOffset>(navDuration)
+    val fadeSpec = tween<Float>(navDuration)
 
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
+        // Ordinary forward/back navigation uses standard Material motion. The scale-and-pivot
+        // effects belong to predictive back only, where the system seeks the animation.
         enterTransition = {
-            fadeIn(tween(navDuration)) +
-                slideInHorizontally(tween(navDuration)) { it / 4 } +
-                scaleIn(tween(navDuration), initialScale = 0.98f)
+            slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec)
         },
         exitTransition = {
-            fadeOut(tween(shortDuration)) +
-                slideOutHorizontally(tween(navDuration)) { -it / 8 } +
-                scaleOut(tween(navDuration), targetScale = 0.98f)
+            slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec)
         },
-        // Non-gesture back (back button / three-button navigation): the outgoing page
-        // slides away and shrinks while the previous page grows back into place.
         popEnterTransition = {
-            fadeIn(tween(if (reduceMotion) 0 else 220)) +
-                slideInHorizontally(tween(navDuration)) { -it / 6 } +
-                scaleIn(
-                    animationSpec = tween(navDuration),
-                    initialScale = 0.92f,
-                    transformOrigin = TransformOrigin(0f, 0.5f),
-                )
+            slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)
         },
         popExitTransition = {
-            fadeOut(tween(navDuration)) +
-                slideOutHorizontally(tween(navDuration)) { it } +
-                scaleOut(
-                    animationSpec = tween(navDuration),
-                    targetScale = 0.9f,
-                    transformOrigin = TransformOrigin(1f, 0.5f),
-                )
+            slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec)
         },
         // Predictive back: these transitions are seeked directly by the system gesture,
         // so every pixel of the drag maps to the animation progress.
@@ -141,34 +133,46 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
         },
     ) {
             page(Routes.HOME) {
-                LibraryScreen(
-                    onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
-                    onBrowse = { navController.navigateToTab(Routes.DISCOVER) },
-                    onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
-                    onOpenNotes = { navController.navigate(Routes.NOTES) },
-                    onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
-                )
+                TopLevelScaffold(Routes.HOME, navController, traySpace) { padding ->
+                    LibraryScreen(
+                        padding = padding,
+                        onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
+                        onBrowse = { navController.navigateToTab(Routes.DISCOVER) },
+                        onOpenOffline = { navController.navigateToTab(Routes.LIBRARY) },
+                        onOpenNotes = { navController.navigate(Routes.NOTES) },
+                        onOpenBookmarks = { navController.navigate(Routes.BOOKMARKS) },
+                    )
+                }
             }
             page(Routes.DISCOVER) {
-                DiscoverScreen(
-                    onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
-                    onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
-                    onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
-                )
+                TopLevelScaffold(Routes.DISCOVER, navController, traySpace) { padding ->
+                    DiscoverScreen(
+                        padding = padding,
+                        onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
+                        onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
+                        onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
+                    )
+                }
             }
             page(Routes.LIBRARY) {
-                OfflineScreen(
-                    onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
-                    onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
-                )
+                TopLevelScaffold(Routes.LIBRARY, navController, traySpace) { padding ->
+                    OfflineScreen(
+                        padding = padding,
+                        onOpenTopic = { id -> navController.navigate(Routes.topic(id)) },
+                        onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
+                    )
+                }
             }
             page(Routes.SETTINGS) {
-                SettingsHubScreen(
-                    onOpenAppearance = { navController.navigate(Routes.SETTINGS_DETAIL) },
-                    onOpenStorage = { navController.navigate(Routes.STORAGE) },
-                    onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
-                    onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                )
+                TopLevelScaffold(Routes.SETTINGS, navController, traySpace) { padding ->
+                    SettingsHubScreen(
+                        padding = padding,
+                        onOpenAppearance = { navController.navigate(Routes.SETTINGS_DETAIL) },
+                        onOpenStorage = { navController.navigate(Routes.STORAGE) },
+                        onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
+                        onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                    )
+                }
             }
             page(Routes.DOWNLOADS) {
                 DownloadsScreen(onBack = { navController.popBackStack() })
@@ -191,9 +195,12 @@ fun KnowNowNavigation(navController: NavHostController = rememberNavController()
                 )
             }
             page(Routes.SEARCH) {
-                SearchScreen(
-                    onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
-                )
+                TopLevelScaffold(Routes.SEARCH, navController, traySpace) { padding ->
+                    SearchScreen(
+                        padding = padding,
+                        onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
+                    )
+                }
             }
             page(Routes.SETTINGS_DETAIL) {
                 SettingsScreen(onBackClick = { navController.popBackStack() })

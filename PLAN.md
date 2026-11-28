@@ -79,6 +79,15 @@
 > from the bottom tabs and Home — and the remaining app controls are grouped into Appearance,
 > Offline content and About. The page no longer repeats the page and topic counts.
 >
+> **Stable navigation chrome (v0.9.0):** the shell used to remove the bottom bar and the status-bar
+> padding as soon as the route changed, while Navigation Compose was still animating both
+> destinations. The outgoing page jumped and the two pages drew at different vertical offsets.
+> Chrome is now owned by each tab destination, so the NavHost's bounds never change during a
+> transition. Forward and back motion uses standard Material slide and fade; the scale-and-pivot
+> effects are kept only for system predictive back, where the gesture seeks the animation.
+> The download tray rests flush on top of the navigation bar on phones, with a small margin on
+> tablets where there is no bottom bar.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

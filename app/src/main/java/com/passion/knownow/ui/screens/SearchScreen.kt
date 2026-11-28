@@ -46,7 +46,9 @@ import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.relativeTime
 
 @Composable
-fun SearchScreen(onOpenDocument: (Long) -> Unit) {
+fun SearchScreen(
+    padding: PaddingValues = PaddingValues(),
+    onOpenDocument: (Long) -> Unit) {
     val vm: SearchViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
@@ -57,7 +59,7 @@ fun SearchScreen(onOpenDocument: (Long) -> Unit) {
         keyboard?.show()
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
