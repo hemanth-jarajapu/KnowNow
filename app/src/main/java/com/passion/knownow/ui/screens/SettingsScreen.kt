@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
@@ -80,14 +77,11 @@ fun SettingsScreen(
     val dynamicColor by vm.dynamicColor.collectAsStateWithLifecycle()
     val scale by vm.fontScale.collectAsStateWithLifecycle()
     val allowMetered by vm.allowMeteredDownloads.collectAsStateWithLifecycle()
-    val tokenFlow by vm.gitHubToken.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
-    var token by remember(tokenFlow) { mutableStateOf(tokenFlow) }
     var showClearHistory by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(message) {
         message?.let {
@@ -279,42 +273,6 @@ fun SettingsScreen(
                     subtitle = "Delete topics, clear caches, free space",
                     onClick = onOpenStorage,
                 )
-            }
-        }
-
-        item {
-            SettingsCard("GitHub connection") {
-                Text(
-                    "Optional. Raises catalogue rate limits and lets private requests use your quota.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text("Personal access token") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = true,
-                    // A token is always masked: revealing it on screen makes shoulder-surfing
-                    // and screenshots leak a credential.
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = {
-                        vm.saveGitHubToken(token)
-                        android.widget.Toast.makeText(context, "Token saved", android.widget.Toast.LENGTH_SHORT).show()
-                    }) { Text("Save token") }
-                    TextButton(onClick = {
-                        token = ""
-                        vm.saveGitHubToken("")
-                        android.widget.Toast.makeText(context, "Token cleared", android.widget.Toast.LENGTH_SHORT).show()
-                    }) { Text("Clear") }
-                }
-                TextButton(
-                    onClick = { uriHandler.openUri("https://github.com/settings/tokens?type=beta") },
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("Create a read-only fine-grained token") }
             }
         }
 

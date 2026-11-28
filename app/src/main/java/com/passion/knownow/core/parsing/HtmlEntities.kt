@@ -72,9 +72,9 @@ object HtmlEntities {
                     val body = text.substring(i + 1, semi)
                     val value = when {
                         body.startsWith("#x") || body.startsWith("#X") ->
-                            body.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
+                            body.drop(2).toIntOrNull(16)?.let(::codePoint)
                         body.startsWith("#") ->
-                            body.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+                            body.drop(1).toIntOrNull()?.let(::codePoint)
                         else -> named[body]
                     }
                     if (value != null) {
@@ -93,6 +93,10 @@ object HtmlEntities {
      * Decodes entities and removes the markdown escapes that make titles such as
      * `Application service \(CI\)` show their backslashes in a card list.
      */
+    /** Remote markdown can contain malformed numeric entities; never let one break a parse. */
+    private fun codePoint(value: Int): String? =
+        if (value in 0..0x10FFFF && value !in 0xD800..0xDFFF) String(Character.toChars(value)) else null
+
     fun plain(text: String): String = decode(text)
         .replace(Regex("""\\([\[\]()_*#.!+\-])"""), "$1")
         .replace(Regex("""\s+"""), " ")

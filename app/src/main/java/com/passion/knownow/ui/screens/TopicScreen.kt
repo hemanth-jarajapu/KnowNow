@@ -185,7 +185,8 @@ fun TopicScreen(
         },
     ) { padding ->
         PullToRefreshBox(
-            isRefreshing = busyTask != null && isDownloaded,
+            // A queued or paused task is not refreshing anything; spinning forever is misleading.
+            isRefreshing = busyTask?.state == com.passion.knownow.data.db.DownloadState.RUNNING && isDownloaded,
             onRefresh = { publication?.let(vm::refresh) },
             modifier = Modifier
                 .fillMaxSize()

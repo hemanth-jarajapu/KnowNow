@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.scalars.ScalarsConverterFactory
@@ -38,9 +37,6 @@ private val Context.settingsDataStore by preferencesDataStore(name = "knownow_se
 
 object ServiceLocator {
     private lateinit var appContext: Context
-
-    @Volatile
-    var githubToken: String? = null
 
     /**
      * Work that has to survive the screen that asked for it: saving a reading position when
@@ -62,37 +58,9 @@ object ServiceLocator {
             .build()
     }
 
-    private val authInterceptor = Interceptor { chain ->
-        val token = githubToken
-        val host = chain.request().url.host
-        val request = if (
-            !token.isNullOrBlank() &&
-            (host == "api.github.com" || host == "raw.githubusercontent.com")
-        ) {
-            chain.request().newBuilder()
-                .header("Authorization", "Bearer $token")
-                .build()
-        } else {
-            chain.request()
-        }
-        chain.proceed(request)
-    }
-
-    private val retryInterceptor = Interceptor { chain ->
-        var attempt = 0
-        var response = chain.proceed(chain.request())
-        while (!response.isSuccessful && (response.code == 408 || response.code == 429 || response.code in 500..599) && attempt < 2) {
-            val retryAfter = response.header("Retry-After")?.toLongOrNull()
-            val delayMs = retryAfter?.times(1000) ?: (350L shl attempt)
-            response.close()
-            // Jitter keeps eight page workers from retrying in the same millisecond.
-            Thread.sleep((delayMs + kotlin.random.Random.nextLong(0L, 250L)).coerceAtMost(5_000L))
-            attempt++
-            response = chain.proceed(chain.request())
-        }
-        response
-    }
-
+    // All docs come from a public repository. No Authorization header is needed, and retrying
+    // belongs in the suspendable download worker - blocking an OkHttp dispatcher thread here
+    // multiplied requests (interceptor retries x per-page retries) and amplified 429s.
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .cache(Cache(File(appContext.cacheDir, "http_cache"), 64L * 1024 * 1024))
@@ -109,8 +77,6 @@ object ServiceLocator {
             )
             .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
             .retryOnConnectionFailure(true)
-            .addInterceptor(retryInterceptor)
-            .addInterceptor(authInterceptor)
             .build()
     }
 
@@ -174,7 +140,9 @@ object ServiceLocator {
             .setInputData(workDataOf(GlossarySyncWorker.KEY_RELEASE to release))
             .build()
         WorkManager.getInstance(appContext)
-            .enqueueUniqueWork("knownow_glossary_sync", ExistingWorkPolicy.KEEP, request)
+            // Include the release: a stale finished job for the old release must not block the
+            // new one when the latest family changes.
+            .enqueueUniqueWork("knownow_glossary_sync_$release", ExistingWorkPolicy.KEEP, request)
     }
 
     val context: Context get() = appContext

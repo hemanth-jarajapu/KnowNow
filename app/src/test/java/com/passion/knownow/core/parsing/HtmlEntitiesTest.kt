@@ -10,6 +10,16 @@ class HtmlEntitiesTest {
     }
 
     @Test
+    fun malformedNumericEntitiesDoNotThrow() {
+        // Malformed entities are left literal instead of throwing or becoming a stray '?'.
+        assertEquals(
+            "&#xD800; &#x110000; &#99999999; ok",
+            HtmlEntities.plain("&#xD800; &#x110000; &#99999999; ok"),
+        )
+        assertEquals("A", HtmlEntities.plain("&#65;"))
+    }
+
+    @Test
     fun removesTitleEscapes() {
         assertEquals("Application service (CI)", HtmlEntities.plain("Application service \\(CI\\)"))
     }

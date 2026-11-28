@@ -655,11 +655,16 @@ private fun TopicDetailSheet(
             )
 
             when {
-                taskState == DownloadState.RUNNING || taskState == DownloadState.QUEUED -> {
+                taskState == DownloadState.RUNNING -> {
                     Spacer(Modifier.height(12.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
                     Text("Downloading…", style = MaterialTheme.typography.labelSmall)
+                }
+                taskState == DownloadState.QUEUED -> {
+                    // Static label: an indeterminate bar would animate forever while it waits.
+                    Spacer(Modifier.height(12.dp))
+                    Text("Queued", style = MaterialTheme.typography.labelSmall)
                 }
                 taskState == DownloadState.PAUSED -> {
                     Spacer(Modifier.height(12.dp))

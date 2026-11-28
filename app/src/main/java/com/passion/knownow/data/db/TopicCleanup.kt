@@ -26,6 +26,7 @@ suspend fun KnowNowDatabase.deleteTopicRows(publicationId: Long) {
     withTransaction {
         noteDao().markOrphanedByPublication(publicationId)
         bookmarkDao().deleteByPublication(publicationId)
+        highlightDao().deleteByPublication(publicationId)
         readingProgressDao().deleteByPublication(publicationId)
         documentFtsDao().deleteByPublication(publicationId)
         documentDao().deleteForPublication(publicationId)
@@ -42,6 +43,7 @@ suspend fun KnowNowDatabase.deleteDocumentRows(ids: List<Long>) {
         DbBatches.chunks(ids).forEach { batch ->
             noteDao().markOrphanedByDocumentIds(batch)
             bookmarkDao().deleteByDocumentIds(batch)
+            highlightDao().deleteByDocumentIds(batch)
             readingProgressDao().deleteByIds(batch)
             documentFtsDao().deleteByIds(batch)
             documentDao().deleteByIds(batch)

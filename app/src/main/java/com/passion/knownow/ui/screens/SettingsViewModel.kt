@@ -5,27 +5,21 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.passion.knownow.core.security.TokenCipher
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val dataStore get() = ServiceLocator.dataStore
     private val themeKey = stringPreferencesKey("theme_mode")
-    private val legacyTokenKey = stringPreferencesKey("github_token")
-    private val tokenKey = stringPreferencesKey("github_token_v2")
     private val fontScaleKey = stringPreferencesKey("font_scale")
     private val sepiaKey = stringPreferencesKey("sepia")
     private val readerThemeKey = stringPreferencesKey("reader_theme")
@@ -41,11 +35,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _dynamicColor = MutableStateFlow(true)
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
-    val gitHubToken: StateFlow<String> = dataStore.data
-        .map { prefs -> TokenCipher.decrypt(prefs[tokenKey]).orEmpty() }
-        .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
-
     val fontScale: StateFlow<Float> = dataStore.data
         .map { it[fontScaleKey]?.toFloatOrNull() ?: 1f }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1f)
@@ -55,22 +44,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     init {
-        // One-time upgrade from the old plaintext preference to Keystore-encrypted storage.
-        viewModelScope.launch {
-            runCatching {
-                val legacy = dataStore.data.first()[legacyTokenKey]
-                if (legacy.isNullOrBlank()) return@runCatching
-                withContext(Dispatchers.IO) {
-                    dataStore.edit { prefs ->
-                        val current = prefs[legacyTokenKey]
-                        if (!current.isNullOrBlank() && prefs[tokenKey].isNullOrBlank()) {
-                            TokenCipher.encrypt(current)?.let { prefs[tokenKey] = it }
-                        }
-                        prefs.remove(legacyTokenKey)
-                    }
-                }
-            }
-        }
         viewModelScope.launch {
             dataStore.data.collect { prefs ->
                 _themeMode.value = when (prefs[themeKey]) {
@@ -86,10 +59,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     else -> ReaderThemeMode.PAPER
                 }
                 _dynamicColor.value = prefs[dynamicColorKey]?.toBooleanStrictOrNull() ?: true
-                val token = withContext(Dispatchers.IO) {
-                    TokenCipher.decrypt(prefs[tokenKey])
-                }.orEmpty()
-                ServiceLocator.githubToken = token.takeIf { it.isNotBlank() }
             }
         }
     }
@@ -107,12 +76,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun readerThemeOverrideFlow(documentId: Long): kotlinx.coroutines.flow.Flow<ReaderThemeMode?> {
-        val key = stringPreferencesKey("reader_theme_override_$documentId")
-        return dataStore.data.map { prefs ->
-            prefs[key]?.let { runCatching { ReaderThemeMode.valueOf(it) }.getOrNull() }
+    // Called during composition. Returning a new Flow each time makes
+    // collectAsStateWithLifecycle cancel and restart DataStore collection on every recomposition.
+    private val themeOverrideFlows = mutableMapOf<Long, Flow<ReaderThemeMode?>>()
+
+    fun readerThemeOverrideFlow(documentId: Long): Flow<ReaderThemeMode?> =
+        themeOverrideFlows.getOrPut(documentId) {
+            val key = stringPreferencesKey("reader_theme_override_$documentId")
+            dataStore.data.map { prefs ->
+                prefs[key]?.let { runCatching { ReaderThemeMode.valueOf(it) }.getOrNull() }
+            }
         }
-    }
 
     fun setReaderThemeOverride(documentId: Long, mode: ReaderThemeMode?) {
         viewModelScope.launch {
@@ -134,22 +108,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _dynamicColor.value = enabled
         viewModelScope.launch {
             dataStore.edit { prefs -> prefs[dynamicColorKey] = enabled.toString() }
-        }
-    }
-
-    fun saveGitHubToken(token: String) {
-        val trimmed = token.trim()
-        ServiceLocator.githubToken = trimmed.takeIf { it.isNotBlank() }
-        viewModelScope.launch {
-            val encrypted = if (trimmed.isBlank()) {
-                null
-            } else {
-                withContext(Dispatchers.IO) { TokenCipher.encrypt(trimmed) }
-            }
-            dataStore.edit { prefs ->
-                if (encrypted == null) prefs.remove(tokenKey) else prefs[tokenKey] = encrypted
-                prefs.remove(legacyTokenKey)
-            }
         }
     }
 

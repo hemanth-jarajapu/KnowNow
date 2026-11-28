@@ -116,6 +116,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -291,22 +292,9 @@ fun ReaderScreen(
 
     fun currentProgress(): Float = computeReaderProgress(listState, weights)
 
-    val scrollProgress by remember(listState, weights) {
-        derivedStateOf { computeReaderProgress(listState, weights) }
-    }
-    // Reading the scroll position straight from the list state would recompose the reader on
-    // every frame of a fling.
-    val showBackToTop by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 3 }
-    }
-    val currentSectionIndex by remember(listState) {
-        derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
-    }
-    val animatedScroll by animateFloatAsState(
-        targetValue = scrollProgress,
-        animationSpec = tween(durationMillis = 120, easing = LinearEasing),
-        label = "reader-scroll",
-    )
+    // Scroll-derived state is read only by the small UI pieces that display it. Reading it in
+    // this composable would recompose the whole reader - theme, markdown, LazyColumn - on every
+    // frame of a fling. See ReaderProgressRail / BackToTopFab below.
     LaunchedEffect(documentId, sections) {
         if (!restored && sections.isNotEmpty()) {
             val saved = runCatching { vm.savedProgress(documentId) }.getOrDefault(0f)
@@ -336,8 +324,9 @@ fun ReaderScreen(
                 }
                 runCatching { listState.scrollToItem(target + 1, offset) }
             }
+            // Start tracking as soon as the restore jump is complete. The old 600 ms grace
+            // period lost the position if the reader was left immediately after opening.
             restored = true
-            delay(600)
             trackProgress = true
         }
     }
@@ -358,11 +347,11 @@ fun ReaderScreen(
     }
     // Leaving the reader immediately (back, predictive back, or navigating to a link) should
     // still keep the position the user was looking at, not the last debounced sample.
-    DisposableEffect(documentId, trackProgress) {
+    DisposableEffect(documentId, restored) {
         onDispose {
             // A reader that was already at the top must not write 0 over a newer position
             // saved by the next reader opened immediately afterwards.
-            if (trackProgress && lastKnownProgress > 0.001f) {
+            if (restored && lastKnownProgress > 0.001f) {
                 vm.saveProgress(documentId, lastKnownProgress)
             }
         }
@@ -727,30 +716,16 @@ fun ReaderScreen(
                     exit = fadeOut(),
                     modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
-                    Canvas(
-                        Modifier
-                            .fillMaxHeight()
-                            .padding(
-                                top = topInset + if (hideChrome) 12.dp else 72.dp,
-                                // The reading bar floats over the right edge, so the track has to
-                                // stop above it or two thirds of it is invisible.
-                                bottom = navBarBottom + if (hideChrome) 20.dp else 92.dp,
-                                end = 5.dp,
-                            )
-                            .width(4.dp),
-                    ) {
-                        val radius = CornerRadius(size.width / 2f, size.width / 2f)
-                        drawRoundRect(
-                            color = palette.muted.copy(alpha = 0.16f),
-                            size = Size(size.width, size.height),
-                            cornerRadius = radius,
-                        )
-                        drawRoundRect(
-                            color = palette.accent.copy(alpha = 0.85f),
-                            size = Size(size.width, size.height * animatedScroll),
-                            cornerRadius = radius,
-                        )
-                    }
+                    ReaderProgressRail(
+                        listState = listState,
+                        weights = weights,
+                        accent = palette.accent,
+                        muted = palette.muted,
+                        topPadding = topInset + if (hideChrome) 12.dp else 72.dp,
+                        // The reading bar floats over the right edge, so the track has to stop
+                        // above it or two thirds of it is invisible.
+                        bottomPadding = navBarBottom + if (hideChrome) 20.dp else 92.dp,
+                    )
                 }
 
                 // Floating chrome ------------------------------------------------
@@ -981,27 +956,14 @@ fun ReaderScreen(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = showBackToTop && selectedText.isBlank() && !state.loading,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = 18.dp,
-                            bottom = if (hideChrome) navBarBottom + 18.dp else navBarBottom + 92.dp,
-                        ),
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            scope.launch { runCatching { listState.animateScrollToItem(0) } }
-                        },
-                        containerColor = palette.surface,
-                        contentColor = palette.text,
-                    ) {
-                        Icon(Icons.Filled.ArrowUpward, contentDescription = "Back to top")
-                    }
-                }
+                BackToTopFab(
+                    listState = listState,
+                    enabled = selectedText.isBlank() && !state.loading,
+                    containerColor = palette.surface,
+                    contentColor = palette.text,
+                    bottomPadding = if (hideChrome) navBarBottom + 18.dp else navBarBottom + 92.dp,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
         }
     }
@@ -1099,6 +1061,11 @@ fun ReaderScreen(
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 } else {
+                    // Read scroll state here, not in ReaderScreen: the TOC is a sheet and only it
+                    // needs the active section highlight.
+                    val currentSectionIndex by remember(listState) {
+                        derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
+                    }
                     LazyColumn(Modifier.heightIn(max = 460.dp)) {
                         items(tocItems, key = { it.first }) { (index, section, title) ->
                             Surface(
@@ -1613,4 +1580,76 @@ private fun computeReaderProgress(listState: LazyListState, weights: SectionWeig
         (listState.firstVisibleItemScrollOffset.toFloat() / item.size).coerceIn(0f, 1f)
     }
     return weights.fraction(index - 1, within)
+}
+
+/**
+ * The completion rail is the only consumer of the scroll fraction. Keeping the derived state
+ * and its animation here stops a fling from recomposing the whole reader (theme, markdown and
+ * every visible LazyColumn item).
+ */
+@Composable
+private fun ReaderProgressRail(
+    listState: LazyListState,
+    weights: SectionWeights,
+    accent: Color,
+    muted: Color,
+    topPadding: Dp,
+    bottomPadding: Dp,
+) {
+    val progress by remember(listState, weights) {
+        derivedStateOf { computeReaderProgress(listState, weights) }
+    }
+    val animated by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 120, easing = LinearEasing),
+        label = "reader-scroll",
+    )
+    Canvas(
+        Modifier
+            .fillMaxHeight()
+            .padding(top = topPadding, bottom = bottomPadding, end = 5.dp)
+            .width(4.dp),
+    ) {
+        val radius = CornerRadius(size.width / 2f, size.width / 2f)
+        drawRoundRect(
+            color = muted.copy(alpha = 0.16f),
+            size = Size(size.width, size.height),
+            cornerRadius = radius,
+        )
+        drawRoundRect(
+            color = accent.copy(alpha = 0.85f),
+            size = Size(size.width, size.height * animated),
+            cornerRadius = radius,
+        )
+    }
+}
+
+/** Same idea as [ReaderProgressRail], but for the "back to top" visibility threshold. */
+@Composable
+private fun BackToTopFab(
+    listState: LazyListState,
+    enabled: Boolean,
+    containerColor: Color,
+    contentColor: Color,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val show by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 3 }
+    }
+    val scope = rememberCoroutineScope()
+    AnimatedVisibility(
+        visible = show && enabled,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.padding(end = 18.dp, bottom = bottomPadding),
+    ) {
+        SmallFloatingActionButton(
+            onClick = { scope.launch { runCatching { listState.animateScrollToItem(0) } } },
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ) {
+            Icon(Icons.Filled.ArrowUpward, contentDescription = "Back to top")
+        }
+    }
 }

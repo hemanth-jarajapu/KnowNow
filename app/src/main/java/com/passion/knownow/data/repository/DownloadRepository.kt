@@ -199,9 +199,12 @@ class DownloadRepository(
         db.downloadTaskDao().clearFinished()
     }
 
-    /** Called by the worker whenever a task stops running, successfully or not. */
-    suspend fun onTaskSettled(taskId: Long) {
-        mutex.withLock { inFlight.remove(taskId) }
+    /**
+     * Called by the worker whenever a task stops running. A WorkManager retry keeps its slot
+     * so the queue never exceeds [MAX_CONCURRENT] while the retry is pending.
+     */
+    suspend fun onTaskSettled(taskId: Long, keepSlot: Boolean = false) {
+        mutex.withLock { if (!keepSlot) inFlight.remove(taskId) }
         pump()
     }
 

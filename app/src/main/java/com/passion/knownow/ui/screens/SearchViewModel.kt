@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
 data class SearchUiState(
@@ -32,17 +34,24 @@ class SearchViewModel : ViewModel() {
     val query: StateFlow<String> = _query.asStateFlow()
     private val _searching = MutableStateFlow(false)
 
+    /** Ties each result list to the query that produced it, so debounce can't show stale hits. */
+    private data class SearchResult(val query: String, val hits: List<SearchRow>)
+
     private val results = _query
         .debounce(180)
         .flatMapLatest { q ->
             if (q.isBlank()) {
-                _searching.value = false
-                flowOf(emptyList())
+                flowOf(SearchResult(q, emptyList()))
             } else {
-                _searching.value = true
                 repository.search(q)
-                    .onCompletion { _searching.value = false }
+                    .map { SearchResult(q, it) }
+                    .catch { emit(SearchResult(q, emptyList())) }
             }
+        }
+        .onEach { result ->
+            // A cancelled query never reaches here, so the spinner stays on until the query
+            // that is actually displayed has finished.
+            if (result.query == _query.value) _searching.value = false
         }
 
     val state: StateFlow<SearchUiState> = combine(
@@ -50,15 +59,22 @@ class SearchViewModel : ViewModel() {
         results,
         repository.observeRecent(),
         _searching,
-    ) { q, hits, recent, searching ->
-        SearchUiState(query = q, results = hits, recent = recent, searching = searching)
+    ) { q, result, recent, searching ->
+        SearchUiState(
+            query = q,
+            results = if (result.query == q) result.hits else emptyList(),
+            recent = recent,
+            searching = searching,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     fun setQuery(value: String) {
         _query.value = value
+        _searching.value = value.isNotBlank()
     }
 
     fun clear() {
         _query.value = ""
+        _searching.value = false
     }
 }

@@ -33,8 +33,9 @@ object SearchIndexer {
             // The first version of the index stored raw markdown; clear it and rebuild from
             // the cleaned text. The table is small and this runs in the background.
             runCatching { ServiceLocator.database.documentFtsDao().clear() }
-            backfill()
-            runCatching { store.edit { it[versionKey] = CURRENT_VERSION } }
+            // Only mark the new version current when the whole rebuild finished. Otherwise a
+            // failed batch would freeze a partial index forever.
+            if (backfill()) runCatching { store.edit { it[versionKey] = CURRENT_VERSION } }
         } else {
             backfill()
         }
@@ -46,14 +47,18 @@ object SearchIndexer {
         backfill()
     }
 
-    private suspend fun backfill() {
+    /** False means a batch failed; the caller must not record the index as current. */
+    private suspend fun backfill(): Boolean {
         val db = ServiceLocator.database
         while (true) {
-            val docs = runCatching { db.documentDao().getUnindexed(BATCH) }.getOrDefault(emptyList())
-            if (docs.isEmpty()) return
-            val rows = docs.map { doc ->
+            val docs = runCatching { db.documentDao().getUnindexed(BATCH) }.getOrElse { return false }
+            if (docs.isEmpty()) return true
+            val rows = docs.mapNotNull { doc ->
+                // An unreadable file must stay unindexed so the next pass can try again. Writing
+                // an empty body would mark the page as done forever, even if the file returns.
                 val raw = doc.localPath?.let { path -> runCatching { File(path).readText() }.getOrNull() }
-                val parsed = raw?.let { runCatching { FrontmatterParser.parse(it) }.getOrNull() }
+                    ?: return@mapNotNull null
+                val parsed = runCatching { FrontmatterParser.parse(raw) }.getOrNull()
                 DocumentFtsEntity(
                     documentId = doc.id,
                     title = parsed?.first?.get("title") ?: doc.title,
@@ -61,8 +66,8 @@ object SearchIndexer {
                     body = parsed?.second?.let { SearchTextExtractor.extract(it) }.orEmpty(),
                 )
             }
-            if (rows.isEmpty()) return
-            runCatching { db.documentFtsDao().upsertAll(rows) }.getOrElse { return }
+            if (rows.isEmpty()) return false
+            runCatching { db.documentFtsDao().upsertAll(rows) }.getOrElse { return false }
         }
     }
 }

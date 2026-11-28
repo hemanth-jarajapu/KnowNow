@@ -36,7 +36,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -51,6 +50,9 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, 0L)
+        // A WorkManager retry still owns its concurrency slot; otherwise pump() can start a
+        // fourth download while the retry is pending.
+        var keepSlot = false
         try {
             if (taskId <= 0L) return Result.failure(workDataOf(KEY_ERROR to "Missing task id"))
 
@@ -77,13 +79,14 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                     // Leave the row FAILED while WorkManager applies its own backoff. Setting
                     // it to QUEUED here would let pump() enqueue a replacement immediately and
                     // throw away that backoff.
+                    keepSlot = true
                     Result.retry()
                 } else {
                     Result.failure(workDataOf(KEY_ERROR to message))
                 }
             }
         } finally {
-            runCatching { ServiceLocator.downloadRepository.onTaskSettled(taskId) }
+            runCatching { ServiceLocator.downloadRepository.onTaskSettled(taskId, keepSlot) }
         }
     }
 
@@ -196,7 +199,6 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                                 runCatching { if (target.exists()) target.delete() }
                             } else {
                                 val (fm, body) = FrontmatterParser.parse(content)
-                                val hash = sha256(body)
                                 val existing = existingByPath[relative]
                                 val entity = DocumentEntity(
                                     id = existing?.id ?: 0L,
@@ -211,7 +213,6 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                                     topicType = fm["topic_type"],
                                     sortOrder = index,
                                     parentPath = parents[relative],
-                                    contentHash = hash,
                                 )
                                 writer.submit(entity, SearchTextExtractor.extract(body))
                             }
@@ -255,14 +256,6 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             throw CancellationException("Download ${task.id} was $taskState before it finished")
         }
 
-        // Remove the rows first and the files afterwards. The other order leaves rows pointing
-        // at pages that are no longer on disk when the transaction fails; this one can only
-        // leave an orphaned file, which the next refresh cleans up.
-        db.deleteDocumentRows(stale.map { it.id })
-        stale.forEach { doc ->
-            doc.localPath?.let { path -> runCatching { File(path).delete() } }
-        }
-
         val totalBytes = keptDocs.sumOf { doc ->
             doc.localPath?.let { runCatching { File(it).length() }.getOrDefault(0L) } ?: 0L
         }
@@ -278,6 +271,9 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             if (current != DownloadState.RUNNING) {
                 throw CancellationException("Download ${task.id} is $current")
             }
+            // Stale rows must commit with markReady; deleting them outside the transaction
+            // could leave a READY topic whose count and files disagree after a late cancel.
+            db.deleteDocumentRows(stale.map { it.id })
             db.publicationDao().markReady(
                 id = task.publicationId,
                 at = now,
@@ -290,6 +286,11 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             taskDao.updateSkipped(task.id, missing, pathSummary)
             taskDao.clearForceRefresh(task.id)
             taskDao.setState(task.id, DownloadState.COMPLETED)
+        }
+        // Files are removed only after the database commit: a failed transaction can leave an
+        // orphaned file for the next refresh, but never a READY topic with missing pages.
+        stale.forEach { doc ->
+            doc.localPath?.let { path -> runCatching { File(path).delete() } }
         }
         return Result.success(
             workDataOf(
@@ -385,11 +386,6 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             }
         }
         return parents
-    }
-
-    private fun sha256(s: String): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private data class PageFetch(

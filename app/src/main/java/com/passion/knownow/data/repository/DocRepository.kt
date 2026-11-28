@@ -162,7 +162,14 @@ class DocRepository(
         }
         runCatching {
             previewDir.mkdirs()
-            cacheFile.writeText(text)
+            // A kill mid-write must not leave a truncated index that looks fresh for 24 h.
+            val part = File(previewDir, "${cacheFile.name}.part")
+            part.writeText(text)
+            if (cacheFile.exists()) cacheFile.delete()
+            if (!part.renameTo(cacheFile)) {
+                part.copyTo(cacheFile, overwrite = true)
+                part.delete()
+            }
         }
         TopicIndexParser.parse(slug, text)
     }

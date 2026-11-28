@@ -212,7 +212,7 @@ fun SearchScreen(
 @Composable
 private fun SnippetText(text: String, modifier: Modifier = Modifier) {
     val highlight = MaterialTheme.colorScheme.primary
-    val annotated = remember(text) {
+    val annotated = remember(text, highlight) {
         androidx.compose.ui.text.buildAnnotatedString {
             var highlighted = false
             text.forEach { ch ->
