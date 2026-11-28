@@ -1,6 +1,8 @@
 # Privacy Policy for KnowNow
 
-**Last updated:** November 16, 2026
+**Last updated:** November 28, 2026
+
+The readable, hosted version of this policy is at https://hemanth-jarajapu.github.io/KnowNow/privacy.html
 
 KnowNow ("the app") is an offline reader for publicly available ServiceNow documentation sourced from the [ServiceNowDocs](https://github.com/ServiceNow/ServiceNowDocs) repository. This policy explains what information the app accesses, how it is used, and what is stored on your device.
 
@@ -14,23 +16,18 @@ KnowNow ("the app") is an offline reader for publicly available ServiceNow docum
 ### Network access
 When you use features that require connectivity, the app connects to GitHub services to retrieve documentation metadata and content, including:
 - `https://api.github.com` (for example, to list available releases/branches)
-- `https://raw.githubusercontent.com` (to fetch publication indexes and markdown documents you choose to download)
+- `https://raw.githubusercontent.com` (to fetch publication indexes, markdown documents you choose to download, and a small platform glossary used for offline search; the glossary is refreshed only on unmetered networks)
 
 These requests are made only to provide the app’s core functionality (browsing and downloading documentation for offline reading). Your network provider and GitHub may process standard connection data (such as IP address) according to their own policies.
 
-### Optional GitHub token
-If you choose to provide a GitHub personal access token in Settings, the token is:
-- stored locally on your device using Android DataStore,
-- used only to authenticate requests to GitHub APIs (for example, to help with rate limits),
-- never transmitted by the app to any server other than GitHub as part of those API requests.
-
-You can remove the token at any time by clearing it in Settings or uninstalling the app.
+### No credentials
+KnowNow does not ask for, store, or send a GitHub personal access token. All documentation comes from a public repository and is fetched without authentication.
 
 ### Locally stored data
 KnowNow stores the following data on your device to provide offline and study features:
 - **Downloaded content:** markdown files and related metadata for releases/topics you choose to download.
 - **Library metadata:** information about releases, publications, and documents.
-- **Study data:** bookmarks, reading progress, highlights, notes (including tags and snapshots used to keep notes useful if source content changes), flashcards/study state, and reading streak/timer-related preferences where applicable.
+- **Study data:** bookmarks, reading progress, highlights, and notes (including tags and snapshots used to keep notes useful if source content changes).
 - **App preferences:** theme, font/reading settings, download preferences (such as allowing downloads on metered networks), and other in-app settings.
 
 All of this data remains on your device unless you choose to share it (for example, using the system share/export features) or back up your device using system-level backup services outside the app’s control.
@@ -58,7 +55,7 @@ KnowNow is a general-purpose documentation reader and is not directed to childre
 The app stores data in its private on-device storage. No method of electronic storage is completely secure, but KnowNow is designed to minimize data exposure by keeping user content local and avoiding third-party analytics/advertising services.
 
 ## Changes to this policy
-This Privacy Policy may be updated from time to time. Updates will be posted in this file in the project repository with a revised "Last updated" date.
+This Privacy Policy may be updated from time to time. Updates will be posted on the hosted policy page with a revised "Last updated" date.
 
 ## Contact
 For questions or concerns about this Privacy Policy or the app, please open an issue or contact the maintainer via the project repository:

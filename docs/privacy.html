@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Privacy policy for KnowNow, an offline ServiceNow documentation reader.">
+<title>Privacy · KnowNow</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --ink: #151725;
+    --muted: #5f6478;
+    --line: #e5e7f0;
+    --accent: #5b5bd6;
+    --accent-2: #0f9b8e;
+    --hero-a: #242a52;
+    --hero-b: #4b3f8f;
+    --hero-c: #0f766e;
+    --shadow: 0 18px 50px rgba(24, 29, 64, .09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0f19;
+      --surface: #151827;
+      --ink: #eef0fb;
+      --muted: #a3a8bf;
+      --line: #2a2e43;
+      --accent: #9a9cff;
+      --accent-2: #4fd1c5;
+      --hero-a: #10132a;
+      --hero-b: #2d2560;
+      --hero-c: #0c5c56;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 72px 24px 88px;
+    color: #fff;
+    background: linear-gradient(125deg, var(--hero-a), var(--hero-b) 58%, var(--hero-c));
+    border-radius: 0 0 38px 38px;
+  }
+  .hero::before, .hero::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.16);
+    pointer-events: none;
+  }
+  .hero::before { width: 420px; height: 420px; right: -150px; top: -190px; }
+  .hero::after { width: 260px; height: 260px; right: 90px; bottom: -170px; }
+  .hero-inner { position: relative; max-width: 900px; margin: 0 auto; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
+    font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #6ee7b7; box-shadow: 0 0 0 4px rgba(110,231,183,.18); }
+  h1 { margin: 22px 0 10px; font-size: clamp(38px, 7vw, 68px); line-height: 1.02; letter-spacing: -.045em; }
+  h1 span { background: linear-gradient(90deg,#a5b4fc,#6ee7b7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { max-width: 640px; font-size: 18px; color: rgba(255,255,255,.82); margin: 0; }
+  .meta { margin-top: 26px; font-size: 13px; color: rgba(255,255,255,.65); }
+  .wrap { max-width: 900px; margin: -42px auto 0; padding: 0 24px 80px; position: relative; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 26px;
+    box-shadow: var(--shadow); padding: 32px;
+  }
+  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 26px; }
+  .pillar { padding: 20px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .pillar strong { display: block; font-size: 15px; margin-bottom: 4px; }
+  .pillar small { color: var(--muted); font-size: 13px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 30px; }
+  nav.toc a {
+    text-decoration: none; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13px;
+  }
+  nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+  section { padding: 22px 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border: 0; padding-bottom: 0; }
+  h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 10px; }
+  h3 { font-size: 16px; margin: 18px 0 6px; color: var(--accent); }
+  p { margin: 8px 0; color: var(--muted); }
+  ul { padding-left: 20px; color: var(--muted); }
+  li { margin: 6px 0; }
+  code { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 1px 6px; font-size: 13px; }
+  .note {
+    border-left: 3px solid var(--accent-2); padding: 12px 18px; margin: 16px 0;
+    background: color-mix(in srgb, var(--accent-2) 8%, var(--surface)); border-radius: 0 14px 14px 0;
+  }
+  .note p { margin: 0; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 24px 60px; }
+  footer a { color: var(--accent); text-decoration: none; }
+  @media (max-width: 640px) {
+    .hero { padding: 54px 20px 74px; border-radius: 0 0 26px 26px; }
+    .card { padding: 22px; border-radius: 20px; }
+    .pillars { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow"><span class="dot"></span>Privacy, in plain language</div>
+    <h1>Your docs.<br><span>Your device.</span></h1>
+    <p class="lede">KnowNow is an offline reader for publicly available ServiceNow documentation. It has no accounts, no ads, and no analytics — your library and your notes stay on your device.</p>
+    <div class="meta">Last updated · November 28, 2026</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="pillars">
+    <div class="pillar"><strong>No account</strong><small>Nothing to sign up for, nothing to sync.</small></div>
+    <div class="pillar"><strong>No ads or tracking</strong><small>No advertising, analytics or crash-reporting SDKs.</small></div>
+    <div class="pillar"><strong>Offline by design</strong><small>Docs and study data live in private on-device storage.</small></div>
+  </div>
+
+  <div class="card">
+    <nav class="toc" aria-label="Sections">
+      <a href="#access">What it accesses</a>
+      <a href="#local">On-device data</a>
+      <a href="#sharing">Sharing</a>
+      <a href="#permissions">Permissions</a>
+      <a href="#retention">Retention</a>
+      <a href="#security">Security</a>
+      <a href="#changes">Changes</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
+    <section id="summary">
+      <h2>The short version</h2>
+      <p>KnowNow downloads documentation you choose from the public <a href="https://github.com/ServiceNow/ServiceNowDocs">ServiceNowDocs</a> repository. Everything you create while studying — bookmarks, notes, highlights and reading progress — is stored locally. The app does not collect, sell, or share personal data.</p>
+      <div class="note"><p>No personal access token is used or stored by the app. All documentation comes from a public repository.</p></div>
+    </section>
+
+    <section id="access">
+      <h2>What the app accesses</h2>
+      <p>When you browse the catalogue or download documentation, KnowNow connects to GitHub services:</p>
+      <ul>
+        <li><code>api.github.com</code> — to list available releases and branches.</li>
+        <li><code>raw.githubusercontent.com</code> — to fetch publication indexes, the markdown pages you choose, and a small platform glossary used for offline search.</li>
+      </ul>
+      <p>These requests exist only to deliver documentation. Your network provider and GitHub may process standard connection data, such as IP address, under their own policies. The glossary refresh runs only on unmetered connections and is cached on the device.</p>
+    </section>
+
+    <section id="local">
+      <h2>Stored on your device</h2>
+      <ul>
+        <li><strong>Downloaded content</strong> — markdown pages and metadata for releases and topics you select.</li>
+        <li><strong>Library metadata</strong> — releases, publications and document records.</li>
+        <li><strong>Study data</strong> — bookmarks, reading progress, highlights, notes, tags and note snapshots.</li>
+        <li><strong>Preferences</strong> — theme, type size, download and reading settings, and a search index version marker.</li>
+      </ul>
+      <p>All of this stays on your device unless you export it yourself using the app's share features, or back up your device through system-level services outside the app's control.</p>
+    </section>
+
+    <section id="sharing">
+      <h2>Data sharing</h2>
+      <p>KnowNow does not send your personal data or study data to the developer or to third parties. The only outbound requests are the GitHub documentation fetches described above.</p>
+    </section>
+
+    <section id="links">
+      <h2>External links</h2>
+      <p>Links to canonical documentation or policy pages open in your browser. Those websites are governed by their own privacy policies. The app itself does not embed third-party trackers.</p>
+    </section>
+
+    <section id="permissions">
+      <h2>Permissions</h2>
+      <p>The app uses network access to browse and download documentation, and a foreground service only while a download is active. It does not request contacts, location, camera, microphone, or SMS access.</p>
+    </section>
+
+    <section id="retention">
+      <h2>Retention and deletion</h2>
+      <p>Local data remains until you delete a topic or your study data inside the app, clear the app's storage, or uninstall the app. Uninstalling removes data in the app's private storage, subject to Android behaviour and any device backups you maintain separately.</p>
+    </section>
+
+    <section id="children">
+      <h2>Children's privacy</h2>
+      <p>KnowNow is a general-purpose documentation reader and is not directed at children. It does not knowingly collect personal information from anyone.</p>
+    </section>
+
+    <section id="security">
+      <h2>Security</h2>
+      <p>Data is kept in the app's private on-device storage. No method of electronic storage is completely secure, but the app minimises exposure by keeping content local and avoiding analytics and advertising services.</p>
+    </section>
+
+    <section id="changes">
+      <h2>Changes to this policy</h2>
+      <p>Updates will be published on this page with a revised date above. The policy is hosted here rather than in a source file so it is readable in a browser.</p>
+    </section>
+
+    <section id="contact">
+      <h2>Contact</h2>
+      <p>For questions or concerns, open an issue on the <a href="https://github.com/hemanth-jarajapu/KnowNow">KnowNow repository</a>.</p>
+    </section>
+  </div>
+</main>
+
+<footer>KnowNow · Offline ServiceNow documentation reader</footer>
+</body>
+</html>

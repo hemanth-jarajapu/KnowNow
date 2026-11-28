@@ -1,7 +1,8 @@
 package com.passion.knownow.ui.screens
 
 import android.content.Intent
-import androidx.core.net.toUri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,23 +34,30 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+
+private const val PRIVACY_URL = "https://hemanth-jarajapu.github.io/KnowNow/privacy.html"
+
+private val steps = listOf(
+    "Discover" to "Browse releases and topics, then preview a topic before committing to a download.",
+    "Download" to "Queue topics in the background and keep browsing. Pause or resume at any time.",
+    "Library" to "Every page on this device, grouped by release and topic.",
+    "Read" to "A contents sheet, cross-links, adaptive tables and type that fits your eyes.",
+    "Search" to "Full-text search across downloaded pages, with glossary-aware term expansion.",
+    "Study" to "Highlight passages, start notes from a selection, and keep bookmarks tied to their pages.",
+    "Offline" to "Everything you save stays on your device. No account, no ads, no analytics.",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
-    val steps = listOf(
-        "Discover releases and topics, then preview a topic before downloading it.",
-        "Watch the download queue while you keep browsing; pause or resume any time.",
-        "Library lists every page on this device, grouped by topic.",
-        "Read with a contents sheet, cross-links, adaptive tables and adjustable type.",
-        "Search reads the full text of every downloaded page, not just titles.",
-        "Select text while reading to highlight it or start a note from that passage.",
-        "Bookmarks, highlights and notes stay linked to the page they came from.",
-    )
     Scaffold(
         topBar = {
             TopAppBar(
@@ -67,110 +75,199 @@ fun AboutScreen(onBackClick: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text(
-                        "KnowNow",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "Offline ServiceNow documentation reader",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Version ${com.passion.knownow.BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text("How KnowNow works", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
-            steps.forEachIndexed { index, step ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                "${index + 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        step,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Hero()
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://github.com/hemanth-jarajapu/KnowNow/blob/master/PRIVACY.md".toUri(),
-                        )
-                    )
-                }) {
-                    Text("Privacy policy")
-                    Spacer(Modifier.width(6.dp))
+            ValueChips()
+            Spacer(Modifier.height(28.dp))
+            Text("How it works", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Seven small steps between a question and an answer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(18.dp))
+            steps.forEachIndexed { index, (title, body) -> Step(index, title, body, last = index == steps.lastIndex) }
+            Spacer(Modifier.height(26.dp))
+            PrivacyCard(onOpen = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri()))
+            })
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun Hero() {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(224.dp)
+            .background(
+                Brush.linearGradient(
+                    listOf(colors.primary, colors.tertiary, colors.primaryContainer),
+                ),
+                RoundedCornerShape(28.dp),
+            ),
+    ) {
+        // Static decorative orbs: no animation, so the hero costs nothing while you read.
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.10f),
+                radius = 150f,
+                center = Offset(size.width - 30f, 10f),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.07f),
+                radius = 92f,
+                center = Offset(size.width - 120f, size.height - 20f),
+            )
+        }
+        Column(Modifier.padding(24.dp).align(Alignment.BottomStart)) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.16f),
+                contentColor = Color.White,
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
+                        Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                OutlinedButton(onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://github.com/hemanth-jarajapu/KnowNow".toUri(),
-                        )
-                    )
-                }) {
-                    Text("Source")
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "KnowNow",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                "The docs you need, even when you don't have a signal.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.88f),
+            )
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f),
+                contentColor = Color.White,
+            ) {
+                Text(
+                    "v${com.passion.knownow.BuildConfig.VERSION_NAME}  ·  offline reader",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValueChips() {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("No account", "No ads", "On-device data").forEach { label ->
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step(index: Int, title: String, body: String, last: Boolean) {
+    Row(Modifier.fillMaxWidth()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(44.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                    Text("${index + 1}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (!last) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .height(44.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            Modifier.weight(1f),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (!last) Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun PrivacyCard(onOpen: () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                "Privacy, in plain language",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "What the app accesses, what stays on your device, and why there is no account to sign in to.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+            )
+            Spacer(Modifier.height(16.dp))
+            FilledTonalButton(onClick = onOpen) {
+                Text("Read the policy")
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
