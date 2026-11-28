@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -109,13 +111,16 @@ fun AboutScreen(onBackClick: () -> Unit) {
 @Composable
 private fun Hero() {
     val colors = MaterialTheme.colorScheme
+    // Theme colours can be light (especially primaryContainer), so white text would wash out.
+    // Blending toward black keeps the hero deep in both light and dark themes.
+    fun deep(color: Color) = lerp(color, Color.Black, 0.45f)
     Box(
         Modifier
             .fillMaxWidth()
             .height(224.dp)
             .background(
                 Brush.linearGradient(
-                    listOf(colors.primary, colors.tertiary, colors.primaryContainer),
+                    listOf(deep(colors.primary), deep(colors.tertiary), deep(colors.primaryContainer)),
                 ),
                 RoundedCornerShape(28.dp),
             ),
@@ -205,7 +210,7 @@ private fun Step(index: Int, title: String, body: String, last: Boolean) {
     Row(Modifier.fillMaxWidth()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(44.dp),
+            modifier = Modifier.width(44.dp).fillMaxHeight(),
         ) {
             Surface(
                 shape = CircleShape,
@@ -217,30 +222,35 @@ private fun Step(index: Int, title: String, body: String, last: Boolean) {
                 }
             }
             if (!last) {
+                // Fill the rest of the row instead of using a fixed length: the next circle
+                // then starts exactly where this line ends, whatever the card's text height.
                 Box(
                     Modifier
                         .width(2.dp)
-                        .height(44.dp)
+                        .weight(1f)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
-        Surface(
-            Modifier.weight(1f),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        // The gap lives on a transparent Box, so the rail can run through it without drawing
+        // a coloured strip below the card.
+        Box(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 8.dp)) {
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
-    if (!last) Spacer(Modifier.height(8.dp))
 }
