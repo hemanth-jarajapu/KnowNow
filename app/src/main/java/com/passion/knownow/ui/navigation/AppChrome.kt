@@ -88,6 +88,8 @@ fun TopLevelScaffold(
 /** Total bar height: 64 dp of content plus a small strip for the gesture pill. */
 private val BarHeight = 72.dp
 private val GestureStrip = 8.dp
+/** A hair of breathing room between the bar and the screen edge. */
+private val BarBottomSpace = 8.dp
 
 /**
  * The fixed bottom bar.
@@ -107,7 +109,10 @@ fun AppNavigationBar(
     if (WindowInsets.isImeVisible) return
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().then(modifier),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = BarBottomSpace)
+            .then(modifier),
     ) {
         Row(
             Modifier

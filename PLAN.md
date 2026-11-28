@@ -130,6 +130,9 @@
 > coded height and bottom inset left empty space under the labels. The download pill has square
 > bottom corners when it sits on the bar, so the two read as one unit.
 >
+> **Bar breathing room (v0.9.9):** an 8 dp gap below the bar keeps it from sitting flush against
+> the screen edge.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
