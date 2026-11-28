@@ -1,12 +1,18 @@
 package com.passion.knownow.ui.navigation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Explore
@@ -15,14 +21,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,11 +78,25 @@ fun TopLevelScaffold(
 ) {
     Scaffold(
         containerColor = Color.Transparent,
+        // The shell already ends the graph above the bar and the tray, so only the status bar
+        // inset belongs here. A bottom inset would leave a strip above the tray.
+        contentWindowInsets = WindowInsets.statusBars,
         content = content,
     )
 }
 
-/** The fixed bottom bar. */
+/** Total bar height: 64 dp of content plus a small strip for the gesture pill. */
+private val BarHeight = 72.dp
+private val GestureStrip = 8.dp
+
+/**
+ * The fixed bottom bar.
+ *
+ * Built from a Surface and Material 3 `NavigationBarItem`s rather than `NavigationBar`, because
+ * `NavigationBar` hard-codes its own 80 dp height and bottom system-bar inset. Those two values
+ * are what left an empty strip below the labels and a gap above the bar. Here the height and the
+ * gesture strip are explicit, so the bar always ends exactly at the screen edge.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNavigationBar(
@@ -84,28 +105,38 @@ fun AppNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     if (WindowInsets.isImeVisible) return
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        modifier = modifier,
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().then(modifier),
     ) {
-        appTopLevelDestinations.forEach { destination ->
-            NavigationBarItem(
-                selected = currentRoute == destination.route,
-                onClick = { navController.navigateToTab(destination.route) },
-                icon = {
-                    Icon(
-                        destination.icon,
-                        contentDescription = destination.label,
-                        modifier = Modifier.size(22.dp),
-                    )
-                },
-                label = { Text(destination.label) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(BarHeight)
+                .padding(bottom = GestureStrip)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            appTopLevelDestinations.forEach { destination ->
+                NavigationBarItem(
+                    selected = currentRoute == destination.route,
+                    onClick = { navController.navigateToTab(destination.route) },
+                    icon = {
+                        Icon(
+                            destination.icon,
+                            contentDescription = destination.label,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    label = { Text(destination.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

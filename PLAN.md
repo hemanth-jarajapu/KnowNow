@@ -124,6 +124,12 @@
 > the right enter from and leave to the right. The bar animates away smoothly when a page outside
 > the tabs is opened.
 >
+> **Bottom bar spacing (v0.9.8):** the screen's Scaffold no longer adds a bottom system-bar inset
+> on top of the shell's bar, so the white strip above the navigation bar is gone. The bar itself
+> is built from Material 3 items in a fixed 72 dp container instead of `NavigationBar`, whose hard
+> coded height and bottom inset left empty space under the labels. The download pill has square
+> bottom corners when it sits on the bar, so the two read as one unit.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
