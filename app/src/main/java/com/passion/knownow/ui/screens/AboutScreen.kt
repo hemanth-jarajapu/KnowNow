@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +34,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -92,7 +92,7 @@ fun AboutScreen(onBackClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            steps.forEachIndexed { index, (title, body) -> Step(index, title, body, last = index == steps.lastIndex) }
+            Steps()
             Spacer(Modifier.height(26.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -225,51 +225,58 @@ private fun ValueChips() {
 }
 
 @Composable
-private fun Step(index: Int, title: String, body: String, last: Boolean) {
-    Row(Modifier.fillMaxWidth()) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(44.dp).fillMaxHeight(),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                    Text("${index + 1}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-            if (!last) {
-                // Fill the rest of the row instead of using a fixed length: the next circle
-                // then starts exactly where this line ends, whatever the card's text height.
-                Box(
-                    Modifier
-                        .width(2.dp)
-                        .weight(1f)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+private fun Steps() {
+    // One continuous rail behind all the steps. The circles are opaque and sit on top, so the
+    // line runs from the first circle to the last regardless of how tall a card's text is.
+    val rail = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val x = 22.dp.toPx()
+                drawLine(
+                    color = rail,
+                    start = Offset(x, 16.dp.toPx()),
+                    end = Offset(x, size.height - 16.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
                 )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        // The gap lives on a transparent Box, so the rail can run through it without drawing
-        // a coloured strip below the card.
-        Box(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 8.dp)) {
-            Surface(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            },
+    ) {
+        steps.forEachIndexed { index, (title, body) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(Modifier.width(44.dp), contentAlignment = Alignment.TopCenter) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "${index + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Surface(
+                    Modifier.weight(1f),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
+            if (index != steps.lastIndex) Spacer(Modifier.height(8.dp))
         }
     }
 }
