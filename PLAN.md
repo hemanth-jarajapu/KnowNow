@@ -140,6 +140,9 @@
 > pages. The text-size slider follows the finger again, and a tight `>**bold**` blockquote marker
 > is normalized so the renderer does not print the asterisks.
 >
+> **Bar icon spacing (v0.9.11):** a little more padding under the bar's contents lifts the icons
+> off the gesture pill while the bar's own surface stays flush with the screen bottom.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.
