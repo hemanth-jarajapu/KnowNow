@@ -101,6 +101,10 @@
 > anchored by construction and the content moves up by exactly its height — no manual offsets,
 > no ad-hoc padding.
 >
+> **Storage by release (v0.9.3):** the downloaded topics on the Storage page are grouped by
+> release with collapsible headers, matching the Library. The GitHub token field is now always
+> masked — the reveal toggle was removed so a credential cannot be exposed on screen.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

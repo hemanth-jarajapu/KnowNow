@@ -29,13 +29,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -58,7 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
@@ -88,7 +84,6 @@ fun SettingsScreen(
     val message by vm.message.collectAsStateWithLifecycle()
 
     var token by remember(tokenFlow) { mutableStateOf(tokenFlow) }
-    var showToken by remember { mutableStateOf(false) }
     var showClearHistory by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -297,19 +292,9 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
-                    visualTransformation = if (showToken) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { showToken = !showToken }) {
-                            Icon(
-                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (showToken) "Hide token" else "Show token",
-                            )
-                        }
-                    },
+                    // A token is always masked: revealing it on screen makes shoulder-surfing
+                    // and screenshots leak a credential.
+                    visualTransformation = PasswordVisualTransformation(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = {

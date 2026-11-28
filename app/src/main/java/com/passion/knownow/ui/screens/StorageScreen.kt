@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -38,16 +39,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.ReleaseEntity
 import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.formatCount
+
+private data class StorageReleaseGroup(
+    val name: String,
+    val displayName: String,
+    val topics: List<PublicationEntity>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +69,24 @@ fun StorageScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var pendingDelete by remember { mutableStateOf<PublicationEntity?>(null) }
+    var collapsedReleases by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+
+    val releaseGroups = remember(state.topics, state.releases) {
+        val order = (state.releases.map { it.name } + state.topics.map { it.releaseName }).distinct()
+        order.mapNotNull { release ->
+            val topics = state.topics.filter { it.releaseName == release }
+            if (topics.isEmpty()) {
+                null
+            } else {
+                StorageReleaseGroup(
+                    name = release,
+                    displayName = state.releases.firstOrNull { it.name == release }?.displayName
+                        ?: release.replaceFirstChar { it.uppercase() },
+                    topics = topics,
+                )
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -130,13 +158,61 @@ fun StorageScreen(
                     )
                 }
             } else {
-                items(state.topics, key = { it.id }) { topic ->
-                    TopicStorageRow(
-                        topic = topic,
-                        bytes = state.topicBytes[topic.id] ?: topic.totalBytes,
-                        onOpen = { onOpenTopic(topic.id) },
-                        onDelete = { pendingDelete = topic },
-                    )
+                releaseGroups.forEach { group ->
+                    val collapsed = group.name in collapsedReleases
+                    item(key = "release-${group.name}") {
+                        Surface(
+                            onClick = {
+                                collapsedReleases = if (collapsed) {
+                                    collapsedReleases - group.name
+                                } else {
+                                    collapsedReleases + group.name
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        group.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    val bytes = group.topics.sumOf {
+                                        state.topicBytes[it.id] ?: it.totalBytes
+                                    }
+                                    Text(
+                                        "${group.topics.size} " +
+                                            "${if (group.topics.size == 1) "topic" else "topics"} · ${formatBytes(bytes)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (collapsed) "Expand release" else "Collapse release",
+                                    modifier = Modifier.rotate(if (collapsed) 0f else 180f),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (!collapsed) {
+                        items(group.topics, key = { it.id }) { topic ->
+                            TopicStorageRow(
+                                topic = topic,
+                                bytes = state.topicBytes[topic.id] ?: topic.totalBytes,
+                                onOpen = { onOpenTopic(topic.id) },
+                                onDelete = { pendingDelete = topic },
+                            )
+                        }
+                    }
                 }
             }
 

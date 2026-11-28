@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.PublicationEntity
+import com.passion.knownow.data.db.ReleaseEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,6 +17,7 @@ import java.io.File
 
 data class StorageUiState(
     val topics: List<PublicationEntity> = emptyList(),
+    val releases: List<ReleaseEntity> = emptyList(),
     val totalBytes: Long = 0L,
     val totalPages: Int = 0,
     val topicBytes: Map<Long, Long> = emptyMap(),
@@ -35,12 +37,14 @@ class StorageViewModel : ViewModel() {
 
     val state: StateFlow<StorageUiState> = combine(
         db.publicationDao().observeDownloaded(),
+        db.releaseDao().observeAll(),
         cacheSizes,
         topicSizes,
         message,
-    ) { topics, caches, sizes, currentMessage ->
+    ) { topics, releases, caches, sizes, currentMessage ->
         StorageUiState(
             topics = topics,
+            releases = releases,
             totalBytes = topics.sumOf { sizes[it.id] ?: it.totalBytes },
             totalPages = topics.sumOf { it.docCount },
             topicBytes = sizes,
