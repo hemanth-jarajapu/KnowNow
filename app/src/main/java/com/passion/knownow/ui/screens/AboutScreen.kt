@@ -3,6 +3,7 @@ package com.passion.knownow.ui.screens
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,9 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 
@@ -91,9 +91,16 @@ fun AboutScreen(onBackClick: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             steps.forEachIndexed { index, (title, body) -> Step(index, title, body, last = index == steps.lastIndex) }
             Spacer(Modifier.height(26.dp))
-            PrivacyCard(onOpen = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri()))
-            })
+            Text(
+                "Privacy policy",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                ),
+                modifier = Modifier.clickable {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri()))
+                },
+            )
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -236,38 +243,4 @@ private fun Step(index: Int, title: String, body: String, last: Boolean) {
         }
     }
     if (!last) Spacer(Modifier.height(8.dp))
-}
-
-@Composable
-private fun PrivacyCard(onOpen: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(
-                "Privacy, in plain language",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "What the app accesses, what stays on your device, and why there is no account to sign in to.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
-            )
-            Spacer(Modifier.height(16.dp))
-            FilledTonalButton(onClick = onOpen) {
-                Text("Read the policy")
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
 }
