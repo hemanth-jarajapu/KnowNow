@@ -133,7 +133,7 @@ private fun Hero() {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(224.dp)
+            .height(176.dp)
             .background(
                 Brush.linearGradient(
                     listOf(deep(colors.primary), deep(colors.tertiary), deep(colors.primaryContainer)),
