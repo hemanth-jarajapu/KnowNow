@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,12 +95,10 @@ fun AboutScreen(onBackClick: () -> Unit) {
             Steps()
             Spacer(Modifier.height(26.dp))
             Surface(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri())) },
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri()))
-                },
             ) {
                 Row(
                     Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
