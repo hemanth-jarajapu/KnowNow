@@ -90,26 +90,26 @@ private fun AppShell() {
                 )
             }
             Column(Modifier.weight(1f).fillMaxSize()) {
-                // Only this area participates in the NavHost transition. The bar and the tray
-                // are siblings outside it, so switching tabs never animates them.
+                // Only this area participates in the NavHost transition. The bar is a sibling
+                // outside it, so switching tabs never animates the bar.
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     KnowNowNavigation(navController = navController)
-                }
 
-                DownloadTrayHost(
-                    visible = showTray,
-                    attached = !expanded,
-                    fraction = downloadState.fraction,
-                    completed = downloadState.completedUnits,
-                    total = downloadState.totalUnits,
-                    running = downloadState.isRunning,
-                    waitingForWifi = downloadState.waitingForWifi,
-                    onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
-                    // No vertical margin: the pill's bottom edge touches the bar below it.
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = 16.dp),
-                )
+                    // A popover pill on its own layer above the page. It never resizes the
+                    // content below it, and it stays clear of the fixed navigation bar.
+                    DownloadTrayHost(
+                        visible = showTray,
+                        fraction = downloadState.fraction,
+                        completed = downloadState.completedUnits,
+                        total = downloadState.totalUnits,
+                        running = downloadState.isRunning,
+                        waitingForWifi = downloadState.waitingForWifi,
+                        onClick = { navController.navigate(com.passion.knownow.ui.navigation.Routes.DOWNLOADS) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
 
                 AnimatedVisibility(
                     visible = showChrome && !expanded,
@@ -129,8 +129,6 @@ private fun AppShell() {
 @Composable
 private fun DownloadTrayHost(
     visible: Boolean,
-    /** True when a bottom bar sits directly beneath the pill. */
-    attached: Boolean,
     fraction: Float,
     completed: Int,
     total: Int,
@@ -152,7 +150,6 @@ private fun DownloadTrayHost(
             running = running,
             waitingForWifi = waitingForWifi,
             onClick = onClick,
-            attached = attached,
         )
     }
 }
@@ -165,17 +162,10 @@ private fun DownloadTray(
     running: Boolean,
     waitingForWifi: Boolean,
     onClick: () -> Unit,
-    attached: Boolean,
 ) {
-    val bottomCorner = if (attached) 0.dp else 20.dp
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(
-            topStart = 20.dp,
-            topEnd = 20.dp,
-            bottomStart = bottomCorner,
-            bottomEnd = bottomCorner,
-        ),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 4.dp,
@@ -216,7 +206,7 @@ private fun DownloadTray(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(bottomStart = bottomCorner, bottomEnd = bottomCorner)),
+                    .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )

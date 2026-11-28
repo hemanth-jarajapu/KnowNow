@@ -133,6 +133,13 @@
 > **Bar breathing room (v0.9.9):** an 8 dp gap below the bar keeps it from sitting flush against
 > the screen edge.
 >
+> **Bottom bar and reading polish (v0.9.10):** the bar is flush with the screen edge again, and
+> the download progress is a floating pill on a layer above the pages rather than part of the
+> bottom bar, so it never resizes the content behind it. Pull-to-refresh is on the topic page as
+> well as Discover. Topic cards indent by depth and use icons for concept, reference and task
+> pages. The text-size slider follows the finger again, and a tight `>**bold**` blockquote marker
+> is normalized so the renderer does not print the asterisks.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

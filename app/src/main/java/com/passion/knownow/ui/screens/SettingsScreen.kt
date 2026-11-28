@@ -209,10 +209,14 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                // The slider owns its value while dragging; a slow preference write must not
-                // push the thumb back under the finger.
-                val sizeSlider = remember { SliderState(scale, 0, 0.85f..1.35f) }
-                Slider(state = sizeSlider, onValueChange = { vm.setFontScale(it) })
+                // The value-based Slider keeps the thumb tied to the stored preference, so a
+                // drag updates it immediately rather than only after leaving the screen.
+                Slider(
+                    value = scale,
+                    onValueChange = { vm.setFontScale(it) },
+                    valueRange = 0.85f..1.35f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 

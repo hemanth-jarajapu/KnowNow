@@ -26,6 +26,9 @@ object DocNormalizer {
     // DITA emits `**Parent Topic:**[Link](...)` with no space, so markdown renders the
     // label and the link as one glued-together run.
     private val gluedBold = Regex("""(\*\*[^*\n]{1,80}\*\*)(?=[^\s*.,;:!?)\]])""")
+    // A blockquote marker must be followed by a space for the renderer to recognise emphasis
+    // on the same line. `>**Bold**` would otherwise print the asterisks as literal text.
+    private val tightBlockQuote = Regex("""(?m)^(\s*)>(?=[*_])""")
     // `\(CI\)` is an escape in the source; CommonMark understands it, but stripping it keeps
     // selection, search and TTS text clean.
     private val escapedParens = Regex("""\\([()])""")
@@ -71,6 +74,7 @@ object DocNormalizer {
         text = text.replace("</table>", "</table>\n\n")
         if (slug != null) text = rewriteLinks(text, slug, currentPath)
         text = gluedBold.replace(text, "$1 ")
+        text = tightBlockQuote.replace(text, "$1> ")
         text = escapedParens.replace(text, "$1")
         text = decodeEntities(text)
 

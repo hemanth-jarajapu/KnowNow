@@ -35,6 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -46,6 +51,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -72,6 +78,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,10 +184,15 @@ fun TopicScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = busyTask != null && isDownloaded,
+            onRefresh = { publication?.let(vm::refresh) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
+        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -278,6 +290,7 @@ fun TopicScreen(
                     }
                 }
             }
+        }
         }
     }
     }
@@ -610,6 +623,16 @@ private fun buildTopicTree(sections: List<TopicSection>): TopicTree {
     return TopicTree(roots = roots, orphanGroups = orphanGroups)
 }
 
+/** A small visual cue for the kind of page, so a long outline is easier to scan. */
+private fun topicTypeIcon(type: String?): ImageVector = when (type?.trim()?.lowercase()) {
+    "concept" -> Icons.Filled.Lightbulb
+    "reference" -> Icons.Filled.Book
+    "task" -> Icons.Filled.Checklist
+    "procedure", "instruction" -> Icons.Filled.ListAlt
+    "troubleshooting" -> Icons.Filled.Build
+    else -> Icons.AutoMirrored.Filled.Article
+}
+
 @Composable
 private fun TopicNodeCard(
     node: TopicNode,
@@ -623,7 +646,8 @@ private fun TopicNodeCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (nested) 12.dp else 0.dp),
+            // Each level of the hierarchy gets its own step, so depth is visible at a glance.
+            .padding(start = (node.depth * 12).dp),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (nested) {
@@ -662,8 +686,8 @@ private fun TopicNodeCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.Article,
-                            contentDescription = null,
+                            topicTypeIcon(node.page.topicType),
+                            contentDescription = node.page.topicType?.takeIf { it.isNotBlank() },
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp),
                         )
