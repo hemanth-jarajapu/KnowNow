@@ -71,6 +71,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import com.passion.knownow.ui.components.FieldKeyboard
+import com.passion.knownow.ui.components.rememberFieldKeyboardActions
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
@@ -1012,6 +1014,8 @@ fun ReaderScreen(
                 OutlinedTextField(
                     value = tocQuery,
                     onValueChange = { tocQuery = it },
+                    keyboardOptions = FieldKeyboard.Search,
+                    keyboardActions = rememberFieldKeyboardActions(),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(if (topicMode) "Find a page" else "Find a section") },
                     singleLine = true,
@@ -1127,6 +1131,8 @@ fun ReaderScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
+                        keyboardOptions = FieldKeyboard.Search,
+                        keyboardActions = rememberFieldKeyboardActions(),
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Word or phrase") },
                         singleLine = true,
@@ -1413,6 +1419,8 @@ private fun NoteSheet(
         OutlinedTextField(
             value = state.title,
             onValueChange = { state.title = it },
+            keyboardOptions = FieldKeyboard.Title,
+            keyboardActions = rememberFieldKeyboardActions(),
             label = { Text("Title") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -1421,6 +1429,7 @@ private fun NoteSheet(
         OutlinedTextField(
             value = state.text,
             onValueChange = { state.text = it },
+            keyboardOptions = FieldKeyboard.Prose,
             label = { Text("Your note") },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             minLines = 3,
@@ -1429,6 +1438,8 @@ private fun NoteSheet(
         OutlinedTextField(
             value = state.tags,
             onValueChange = { state.tags = it },
+            keyboardOptions = FieldKeyboard.Tags,
+            keyboardActions = rememberFieldKeyboardActions(),
             label = { Text("Tags (comma separated)") },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             singleLine = true,

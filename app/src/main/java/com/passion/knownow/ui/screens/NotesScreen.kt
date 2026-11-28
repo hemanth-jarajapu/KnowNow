@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -30,12 +31,16 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.passion.knownow.ui.components.FieldKeyboard
+import com.passion.knownow.ui.components.rememberFieldKeyboardActions
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -124,6 +129,8 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = vm::setQuery,
+                    keyboardOptions = FieldKeyboard.Search,
+                    keyboardActions = rememberFieldKeyboardActions(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     placeholder = { Text("Search your notes") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -174,7 +181,7 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
     }
 
     editing?.let { note ->
-        NoteEditDialog(
+        NoteEditSheet(
             note = note,
             onDismiss = { editing = null },
             onSave = { title, content, tags ->
@@ -192,7 +199,7 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
     }
 
     reattaching?.let { note ->
-        ReattachNoteDialog(
+        ReattachNoteSheet(
             note = note,
             documents = docs,
             onDismiss = { reattaching = null },
@@ -332,8 +339,9 @@ private fun NoteCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteEditDialog(
+private fun NoteEditSheet(
     note: NoteEntity,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
@@ -341,49 +349,60 @@ private fun NoteEditDialog(
     var title by remember(note.id) { mutableStateOf(note.title) }
     var content by remember(note.id) { mutableStateOf(note.content) }
     var tags by remember(note.id) { mutableStateOf(note.tags) }
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Edit note") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Edit note",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("Note") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    minLines = 3,
-                    shape = RoundedCornerShape(14.dp),
-                )
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text("Tags (comma separated)") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                )
+                TextButton(
+                    onClick = { onSave(title.trim(), content.trim(), tags.trim()) },
+                    enabled = content.isNotBlank(),
+                ) { Text("Save") }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(title.trim(), content.trim(), tags.trim()) },
-                enabled = content.isNotBlank(),
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                keyboardOptions = FieldKeyboard.Title,
+                keyboardActions = rememberFieldKeyboardActions(),
+                label = { Text("Title") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+            OutlinedTextField(
+                value = content,
+                onValueChange = { content = it },
+                keyboardOptions = FieldKeyboard.Prose,
+                label = { Text("Note") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                minLines = 3,
+                shape = RoundedCornerShape(14.dp),
+            )
+            OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                keyboardOptions = FieldKeyboard.Tags,
+                keyboardActions = rememberFieldKeyboardActions(),
+                label = { Text("Tags (comma separated)") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+            Spacer(Modifier.height(20.dp))
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReattachNoteDialog(
+private fun ReattachNoteSheet(
     note: NoteEntity,
     documents: List<OfflineDocRow>,
     onDismiss: () -> Unit,
@@ -396,61 +415,70 @@ private fun ReattachNoteDialog(
                 it.topicTitle.contains(query, ignoreCase = true)
         }
     }
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Reattach note") },
-        text = {
-            Column {
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Choose a downloaded page for “${note.content.take(60)}”.",
+                    "Reattach note",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+            Text(
+                "Choose a downloaded page for “${note.content.take(60)}”.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                keyboardOptions = FieldKeyboard.Search,
+                keyboardActions = rememberFieldKeyboardActions(),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                placeholder = { Text("Find a page") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+            if (filtered.isEmpty()) {
+                Text(
+                    "No downloaded page matches.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    placeholder = { Text("Find a page") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                )
-                if (filtered.isEmpty()) {
-                    Text(
-                        "No downloaded page matches.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(filtered, key = { it.id }) { doc ->
-                            Surface(
-                                onClick = { onPick(doc) },
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color.Transparent,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(vertical = 8.dp)) {
-                                    Text(
-                                        doc.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        doc.topicTitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
-                                }
+            } else {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(filtered, key = { it.id }) { doc ->
+                        Surface(
+                            onClick = { onPick(doc) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Transparent,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(vertical = 8.dp)) {
+                                Text(
+                                    doc.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    doc.topicTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            Spacer(Modifier.height(20.dp))
+        }
+    }
 }

@@ -61,6 +61,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import com.passion.knownow.ui.components.FieldKeyboard
+import com.passion.knownow.ui.components.rememberFieldKeyboardActions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -349,6 +351,8 @@ private fun DiscoverBottomBar(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                keyboardOptions = FieldKeyboard.Search,
+                keyboardActions = rememberFieldKeyboardActions(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 10.dp)
@@ -782,6 +786,8 @@ private fun TopicDetailSheet(
                             query = it
                             limit = PREVIEW_CHUNK
                         },
+                        keyboardOptions = FieldKeyboard.Search,
+                        keyboardActions = rememberFieldKeyboardActions(),
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             val count = com.passion.knownow.ui.components.formatCount(entries.size)

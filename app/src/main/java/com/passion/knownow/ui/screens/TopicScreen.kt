@@ -57,6 +57,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.passion.knownow.ui.components.FieldKeyboard
+import com.passion.knownow.ui.components.rememberFieldKeyboardActions
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -352,6 +354,8 @@ private fun TopicBottomBar(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                keyboardOptions = FieldKeyboard.Search,
+                keyboardActions = rememberFieldKeyboardActions(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 10.dp)

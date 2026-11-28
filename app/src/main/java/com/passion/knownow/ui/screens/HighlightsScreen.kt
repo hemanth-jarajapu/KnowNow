@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -28,11 +29,15 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.passion.knownow.ui.components.FieldKeyboard
+import com.passion.knownow.ui.components.rememberFieldKeyboardActions
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -116,6 +121,8 @@ fun HighlightsScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
+                    keyboardOptions = FieldKeyboard.Search,
+                    keyboardActions = rememberFieldKeyboardActions(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     placeholder = { Text("Find a highlight") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -159,7 +166,7 @@ fun HighlightsScreen(
     }
 
     editing?.let { row ->
-        HighlightEditDialog(
+        HighlightEditSheet(
             row = row,
             onDismiss = { editing = null },
             onSave = { note, color ->
@@ -263,57 +270,64 @@ private fun HighlightCard(row: HighlightRow, onOpen: () -> Unit, onEdit: () -> U
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HighlightEditDialog(
+private fun HighlightEditSheet(
     row: HighlightRow,
     onDismiss: () -> Unit,
     onSave: (String?, Int) -> Unit,
 ) {
     var note by remember(row.id) { mutableStateOf(row.note.orEmpty()) }
     var color by remember(row.id) { mutableIntStateOf(row.color) }
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Edit highlight") },
-        text = {
-            Column {
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    row.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
+                    "Edit highlight",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HIGHLIGHT_COLORS.forEach { candidate ->
-                        Box(
-                            Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(candidate))
-                                .clickable { color = candidate },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (color == candidate) {
-                                Text("✓", color = Color.Black, style = MaterialTheme.typography.labelLarge)
-                            }
+                TextButton(onClick = { onSave(note.trim().ifBlank { null }, color) }) { Text("Save") }
+            }
+            Text(
+                row.text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HIGHLIGHT_COLORS.forEach { candidate ->
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color(candidate))
+                            .clickable { color = candidate },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (color == candidate) {
+                            Text("✓", color = Color.Black, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                    minLines = 2,
-                    shape = RoundedCornerShape(14.dp),
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(note.trim().ifBlank { null }, color) }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                keyboardOptions = FieldKeyboard.Prose,
+                label = { Text("Note (optional)") },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                minLines = 2,
+                shape = RoundedCornerShape(14.dp),
+            )
+            Spacer(Modifier.height(20.dp))
+        }
+    }
 }
 
 private val HIGHLIGHT_COLORS = listOf(
