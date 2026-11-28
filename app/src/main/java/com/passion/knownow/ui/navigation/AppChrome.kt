@@ -89,6 +89,8 @@ fun TopLevelScaffold(
 private val BarHeight = 72.dp
 /** Padding inside the bar that lifts the icons clear of the gesture pill. */
 private val GestureStrip = 14.dp
+/** A couple of pixels of breathing room above the icons, taken back from the strip below. */
+private val IconTopInset = 2.dp
 
 /**
  * The fixed bottom bar.
@@ -114,7 +116,8 @@ fun AppNavigationBar(
             Modifier
                 .fillMaxWidth()
                 .height(BarHeight)
-                .padding(bottom = GestureStrip)
+                .padding(top = IconTopInset)
+                .padding(bottom = GestureStrip - IconTopInset)
                 .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
