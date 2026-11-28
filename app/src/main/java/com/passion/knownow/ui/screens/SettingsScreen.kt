@@ -6,47 +6,50 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,21 +66,41 @@ import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
 import com.passion.knownow.ui.theme.readerPalette
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The settings tab. Every control lives here, grouped by what it affects, so nothing is hidden
+ * behind a second "Settings" screen. Only the screens that need their own space (the download
+ * queue, storage and About) are opened as destinations.
+ */
 @Composable
-fun SettingsScreen(onBackClick: () -> Unit) {
+fun SettingsScreen(
+    padding: PaddingValues = PaddingValues(),
+    onOpenDownloads: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     val vm: SettingsViewModel = viewModel()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val readerTheme by vm.readerTheme.collectAsStateWithLifecycle()
     val dynamicColor by vm.dynamicColor.collectAsStateWithLifecycle()
+    val scale by vm.fontScale.collectAsStateWithLifecycle()
+    val allowMetered by vm.allowMeteredDownloads.collectAsStateWithLifecycle()
     val tokenFlow by vm.gitHubToken.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+
     var token by remember(tokenFlow) { mutableStateOf(tokenFlow) }
     var showToken by remember { mutableStateOf(false) }
     var showClearHistory by remember { mutableStateOf(false) }
-    val scale by vm.fontScale.collectAsStateWithLifecycle()
-    val allowMetered by vm.allowMeteredDownloads.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+
+    LaunchedEffect(message) {
+        message?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+            vm.consumeMessage()
+        }
+    }
+
     var notificationsGranted by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -91,28 +114,36 @@ fun SettingsScreen(onBackClick: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted -> notificationsGranted = granted }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .imePadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Column {
+                Text(
+                    "Settings",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Make KnowNow look and work the way you want.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
             SettingsCard("Appearance") {
-                Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Theme",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
                         .forEach { (mode, label) ->
@@ -132,11 +163,17 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                     )
                 }
             }
+        }
 
-            SettingsCard("Reader") {
-                Text("Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        item {
+            SettingsCard("Reading") {
                 Text(
-                    "Applies to documents. Override it any time from the reader.",
+                    "Palette",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Applies to documents. You can override it per page in the reader.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -172,19 +209,19 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                         }
                     }
                 }
-
-                Spacer(Modifier.height(2.dp))
                 Text(
                     "Text size · ${(scale * 100).toInt()}%",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                // The slider owns its own value while it is being dragged. Feeding the stored
-                // preference back into it made the thumb fight the finger on a slow write.
+                // The slider owns its value while dragging; a slow preference write must not
+                // push the thumb back under the finger.
                 val sizeSlider = remember { SliderState(scale, 0, 0.85f..1.35f) }
                 Slider(state = sizeSlider, onValueChange = { vm.setFontScale(it) })
             }
+        }
 
+        item {
             SettingsCard("Downloads") {
                 ToggleRow(
                     title = "Download on metered networks",
@@ -206,17 +243,50 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }) { Text("Enable") }
                     }
-                    Text(
-                        "Android 13+ needs permission before a long download can show its progress.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
+                SettingsLinkRow(
+                    icon = Icons.Filled.Download,
+                    title = "Download queue",
+                    subtitle = "Inspect, pause, resume or cancel a download",
+                    onClick = onOpenDownloads,
+                )
             }
+        }
 
+        item {
+            SettingsCard("Search & history") {
+                TextButton(
+                    onClick = vm::rebuildSearchIndex,
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("Rebuild search index") }
+                TextButton(
+                    onClick = { showClearHistory = true },
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("Clear reading history") }
+                Text(
+                    "Rebuild the index after a large download. Clearing history resets resume " +
+                        "positions but keeps bookmarks, notes and highlights.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            SettingsCard("Storage") {
+                SettingsLinkRow(
+                    icon = Icons.Filled.Storage,
+                    title = "Manage storage",
+                    subtitle = "Delete topics, clear caches, free space",
+                    onClick = onOpenStorage,
+                )
+            }
+        }
+
+        item {
             SettingsCard("GitHub connection") {
                 Text(
-                    "Optional. Raises catalog sync rate limits and lets private requests use your quota.",
+                    "Optional. Raises catalogue rate limits and lets private requests use your quota.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -254,28 +324,20 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                 }
                 TextButton(
                     onClick = { uriHandler.openUri("https://github.com/settings/tokens?type=beta") },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                ) {
-                    Text("Create a read-only fine-grained token")
-                }
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("Create a read-only fine-grained token") }
             }
+        }
 
-            SettingsCard("Maintenance") {
-                TextButton(
-                    onClick = vm::rebuildSearchIndex,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                ) { Text("Rebuild search index") }
-                TextButton(
-                    onClick = { showClearHistory = true },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                ) { Text("Clear reading history") }
-                Text(
-                    "Rebuilding is useful after a large download. Clearing history resets resume positions but keeps bookmarks and notes.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        item {
+            SettingsCard("About") {
+                SettingsLinkRow(
+                    icon = Icons.Filled.Info,
+                    title = "About ${com.passion.knownow.BuildConfig.VERSION_NAME}",
+                    subtitle = "How KnowNow works",
+                    onClick = onOpenAbout,
                 )
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -292,9 +354,7 @@ fun SettingsScreen(onBackClick: () -> Unit) {
                     vm.clearReadingHistory()
                 }) { Text("Clear") }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearHistory = false }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { showClearHistory = false }) { Text("Cancel") } },
         )
     }
 }
@@ -346,5 +406,44 @@ private fun ToggleRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SettingsLinkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

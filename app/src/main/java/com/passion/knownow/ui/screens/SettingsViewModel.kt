@@ -171,12 +171,24 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rebuildSearchIndex() {
-        viewModelScope.launch { runCatching { ServiceLocator.searchRepository.rebuildIndex() } }
+        viewModelScope.launch {
+            val ok = runCatching { ServiceLocator.searchRepository.rebuildIndex() }.isSuccess
+            _message.value = if (ok) "Search index rebuilt" else "Couldn't rebuild the search index"
+        }
     }
 
     fun clearReadingHistory() {
         viewModelScope.launch {
-            runCatching { ServiceLocator.studyRepository.clearReadingHistory() }
+            val ok = runCatching { ServiceLocator.studyRepository.clearReadingHistory() }.isSuccess
+            _message.value = if (ok) "Reading history cleared" else "Couldn't clear reading history"
         }
+    }
+
+    /** Short confirmation for actions that have no visible result of their own. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun consumeMessage() {
+        _message.value = null
     }
 }

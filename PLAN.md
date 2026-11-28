@@ -88,6 +88,12 @@
 > The download tray rests flush on top of the navigation bar on phones, with a small margin on
 > tablets where there is no bottom bar.
 >
+> **All settings in one place (v0.9.1):** the controls that were buried in a second Settings
+> screen behind "Appearance & reading" now live on the Settings tab itself. Appearance, Reading,
+> Downloads (metered networks, notifications, queue), Search & history (rebuild index, clear
+> history), Storage, GitHub connection and About are all reachable directly. The redundant
+> detail screen and route were removed, and maintenance actions now confirm that they finished.
+>
 > **Remaining ideas:** Baseline Profiles/Macrobenchmark, Paging for very large libraries,
 > full string externalization, highlight jump anchors, and a custom WorkerFactory/AppContainer
 > if the dependency graph grows beyond the current manual composition root.

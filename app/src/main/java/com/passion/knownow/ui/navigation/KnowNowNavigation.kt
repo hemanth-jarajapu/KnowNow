@@ -38,7 +38,6 @@ import com.passion.knownow.ui.screens.NotesScreen
 import com.passion.knownow.ui.screens.OfflineScreen
 import com.passion.knownow.ui.screens.ReaderScreen
 import com.passion.knownow.ui.screens.SearchScreen
-import com.passion.knownow.ui.screens.SettingsHubScreen
 import com.passion.knownow.ui.screens.SettingsScreen
 import com.passion.knownow.ui.screens.StorageScreen
 import com.passion.knownow.ui.screens.TopicScreen
@@ -51,7 +50,6 @@ object Routes {
     const val SETTINGS = "settings"
 
     const val DOWNLOADS = "downloads"
-    const val SETTINGS_DETAIL = "settings_detail"
     const val STORAGE = "storage"
     const val NOTES = "notes"
     const val BOOKMARKS = "bookmarks"
@@ -165,11 +163,10 @@ fun KnowNowNavigation(
             }
             page(Routes.SETTINGS) {
                 TopLevelScaffold(Routes.SETTINGS, navController, traySpace) { padding ->
-                    SettingsHubScreen(
+                    SettingsScreen(
                         padding = padding,
-                        onOpenAppearance = { navController.navigate(Routes.SETTINGS_DETAIL) },
-                        onOpenStorage = { navController.navigate(Routes.STORAGE) },
                         onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
+                        onOpenStorage = { navController.navigate(Routes.STORAGE) },
                         onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     )
                 }
@@ -201,9 +198,6 @@ fun KnowNowNavigation(
                         onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                     )
                 }
-            }
-            page(Routes.SETTINGS_DETAIL) {
-                SettingsScreen(onBackClick = { navController.popBackStack() })
             }
             page(Routes.STORAGE) {
                 StorageScreen(
