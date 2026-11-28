@@ -86,11 +86,11 @@ fun TopLevelScaffold(
 }
 
 /** Total bar height: the items plus the gesture strip, all inside one flush surface. */
-private val BarHeight = 72.dp
+private val BarHeight = 76.dp
 /** Padding inside the bar that lifts the icons clear of the gesture pill. */
 private val GestureStrip = 14.dp
-/** A couple of pixels of breathing room above the icons, taken back from the strip below. */
-private val IconTopInset = 2.dp
+/** A little breathing room above the icons, taken back from the strip below. */
+private val IconTopInset = 4.dp
 
 /**
  * The fixed bottom bar.
