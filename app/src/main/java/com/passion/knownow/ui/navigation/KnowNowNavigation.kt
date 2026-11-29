@@ -215,14 +215,9 @@ fun KnowNowNavigation(
                 ReaderScreen(
                     documentId = id,
                     onBackClick = { navController.popBackStack() },
-                    // Replace this reader entry rather than stacking one entry per document, so
-                    // a single Back returns to the screen the reader was opened from. Progress is
-                    // stored per document and survives the popped entry.
-                    onOpenDocument = { docId ->
-                        navController.navigate(Routes.reader(docId)) {
-                            popUpTo(entry.destination.id) { inclusive = true }
-                        }
-                    },
+                    // Keep every document on the stack: Back must return to the page the reader
+                    // came from. The Home button is the one-tap escape that clears that stack.
+                    onOpenDocument = { docId -> navController.navigate(Routes.reader(docId)) },
                     // Clear the reader entry on the way home: keeping it would make Back from
                     // Home drop the user straight back into the document they just left.
                     onHomeClick = {
