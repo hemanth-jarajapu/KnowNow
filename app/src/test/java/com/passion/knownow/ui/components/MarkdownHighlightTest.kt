@@ -89,6 +89,18 @@ class MarkdownHighlightTest {
     }
 
     @Test
+    fun `internal link destinations are preserved for the reader URI handler`() {
+        val result = annotated(
+            "See the [client API](knn://doc/api-reference/api-client.md) page.",
+            emptyList(),
+        )
+        val links = result.getLinkAnnotations(0, result.length)
+        assertEquals(1, links.size)
+        val link = links.single().item as androidx.compose.ui.text.LinkAnnotation.Url
+        assertEquals("knn://doc/api-reference/api-client.md", link.url)
+    }
+
+    @Test
     fun `link annotations survive highlight processing`() {
         val result = annotated(
             "read the [guide](https://example.com) now",

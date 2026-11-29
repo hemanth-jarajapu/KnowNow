@@ -148,7 +148,9 @@ interface DocumentDao {
     )
     suspend fun findByPublicationAndPathSuffix(publicationId: Long, suffix: String): DocumentEntity?
 
-    @Query("SELECT * FROM documents WHERE publicationId = :publicationId")
+    // Prev/Next and the reader's topic list derive their order from this query. Downloads finish
+    // concurrently, so rowid order is not TOC order; `sortOrder` is written from the TOC index.
+    @Query("SELECT * FROM documents WHERE publicationId = :publicationId ORDER BY sortOrder ASC, relativePath ASC")
     suspend fun getAllForPublication(publicationId: Long): List<DocumentEntity>
 
     @Query("SELECT * FROM documents ORDER BY title ASC")

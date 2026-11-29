@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Search
@@ -142,6 +143,7 @@ import kotlinx.coroutines.launch
 fun ReaderScreen(
     documentId: Long,
     onBackClick: () -> Unit,
+    onHomeClick: () -> Unit = {},
     onOpenDocument: (Long) -> Unit = {},
     onOpenTopic: (Long) -> Unit = {},
 ) {
@@ -358,7 +360,15 @@ fun ReaderScreen(
         val target = pendingJump ?: return@LaunchedEffect
         pendingJump = null
         listState.requestScrollToItem(target)
-        withFrameNanos { }
+        // requestScrollToItem only applies on the next remeasure. A far-forward section may
+        // need several frames before it has a measured size; waiting one frame is not enough.
+        var item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+        var guard = 0
+        while ((item == null || item.size <= 0) && guard < 60) {
+            withFrameNanos { }
+            item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+            guard++
+        }
         runCatching { listState.scrollToItem(target) }
     }
 
@@ -641,6 +651,9 @@ fun ReaderScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            IconButton(onClick = onHomeClick) {
+                                Icon(Icons.Filled.Home, contentDescription = "Home")
+                            }
                         }
                     }
                 }
