@@ -24,8 +24,8 @@ android {
         applicationId = "com.passion.knownow"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "0.9.11"
+        versionCode = 36
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

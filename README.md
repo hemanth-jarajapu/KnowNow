@@ -21,7 +21,7 @@ Requirements: JDK 17 and Android SDK 37.
 ./gradlew :app:assembleRelease   # uses signing/keystore.properties when present
 ```
 
-The GitHub token is optional. When supplied it is encrypted with an Android Keystore AES/GCM key and excluded from backups.
+KnowNow reads only the public ServiceNowDocs repository and does not ask for a GitHub token. All study data stays on the device.
 
 ## Project layout
 

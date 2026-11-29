@@ -1,6 +1,6 @@
 # Privacy Policy for KnowNow
 
-**Last updated:** November 28, 2026
+**Last updated:** November 29, 2026
 
 The readable, hosted version of this policy is at https://hemanth-jarajapu.github.io/KnowNow/privacy.html
 
