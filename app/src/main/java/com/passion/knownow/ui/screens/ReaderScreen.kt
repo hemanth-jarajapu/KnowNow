@@ -113,10 +113,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -126,26 +123,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.text.buildAnnotatedString
-import com.mikepenz.markdown.annotator.annotatorSettings
-import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
-import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.MarkdownText
-import com.mikepenz.markdown.utils.getUnescapedTextInNode
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.m3.markdownColor
-import com.mikepenz.markdown.m3.markdownTypography
-import com.mikepenz.markdown.model.markdownPadding
 import com.passion.knownow.core.parsing.DocNormalizer
-import com.passion.knownow.core.rendering.HtmlTableParser
 import com.passion.knownow.core.rendering.MarkdownTextExtractor
-import com.passion.knownow.core.rendering.Segment
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.NoteEntity
 import com.passion.knownow.data.repository.DocLinkTarget
-import com.passion.knownow.ui.components.AdaptiveTable
-import com.passion.knownow.ui.components.ReaderCodeBlock
-import com.passion.knownow.ui.theme.JetBrainsMono
+import com.passion.knownow.ui.components.MarkdownContent
 import com.passion.knownow.ui.theme.ReaderTheme
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
@@ -423,88 +406,6 @@ fun ReaderScreen(
 
     ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         val typography = MaterialTheme.typography
-        // Body text carries the palette, but markdown needs a few more colours than the
-        // Material scheme exposes: inline code chips, code blocks and table fills.
-        val mdColors = markdownColor(
-            text = palette.text,
-            codeBackground = palette.text.copy(alpha = 0.05f),
-            inlineCodeBackground = palette.text.copy(alpha = 0.07f),
-            dividerColor = palette.muted.copy(alpha = 0.22f),
-            tableBackground = palette.text.copy(alpha = 0.03f),
-        )
-        // Headings step down gently: display sizes are for a title, not for an h4 deep in
-        // a reference page. Links stay in body size so a paragraph keeps its rhythm, and are
-        // marked by colour plus underline rather than bold, which used to look like shouting.
-        val mdTypography = markdownTypography(
-            h1 = typography.headlineMedium,
-            h2 = typography.headlineSmall,
-            h3 = typography.titleLarge,
-            h4 = typography.titleMedium,
-            h5 = typography.titleSmall,
-            h6 = typography.labelLarge,
-            text = typography.bodyLarge,
-            paragraph = typography.bodyLarge,
-            ordered = typography.bodyLarge,
-            bullet = typography.bodyLarge,
-            list = typography.bodyLarge,
-            quote = typography.bodyLarge.copy(
-                fontStyle = FontStyle.Italic,
-                color = palette.muted,
-            ),
-            code = typography.bodySmall.copy(fontFamily = JetBrainsMono),
-            inlineCode = typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-            textLink = TextLinkStyles(
-                style = typography.bodyLarge.copy(
-                    color = palette.accent,
-                    textDecoration = TextDecoration.Underline,
-                ).toSpanStyle(),
-            ),
-        )
-        // A little more air between blocks than the library default of 2dp, and a wider
-        // list indent so wrapped list items stay visually inside their bullet.
-        val mdPadding = markdownPadding(
-            block = 8.dp,
-            list = 8.dp,
-            listItemTop = 5.dp,
-            listItemBottom = 5.dp,
-            listIndent = 14.dp,
-        )
-        // The renderer's paragraph component builds its own annotated string directly — it does
-        // not delegate to the text component — so the tint has to be added there. Building it
-        // the same way as the library keeps links, emphasis and inline code intact.
-        val mdComponents = remember(highlights) {
-            markdownComponents(
-                text = { model ->
-                    val content = model.node.getUnescapedTextInNode(model.content)
-                    MarkdownText(
-                        HighlightSpans.annotate(content, highlights),
-                        model.node,
-                        style = model.typography.text,
-                    )
-                },
-                paragraph = { model ->
-                    val styledText = buildAnnotatedString {
-                        pushStyle(model.typography.paragraph.toSpanStyle())
-                        buildMarkdownAnnotatedString(
-                            content = model.content,
-                            node = model.node,
-                            annotatorSettings = annotatorSettings(),
-                        )
-                        pop()
-                        with(HighlightSpans) { addHighlights(model.content, highlights) }
-                    }
-                    MarkdownText(
-                        styledText,
-                        model.node,
-                        style = model.typography.paragraph,
-                        sourceContent = model.content,
-                    )
-                },
-                codeBlock = { model -> ReaderCodeBlock(model) },
-                codeFence = { model -> ReaderCodeBlock(model) },
-            )
-        }
-
         androidx.compose.runtime.CompositionLocalProvider(LocalUriHandler provides uriHandler) {
             Box(
                 Modifier
@@ -620,7 +521,6 @@ fun ReaderScreen(
                             top = topInset + 72.dp,
                             bottom = navBarBottom + 96.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
                             Column {
@@ -647,7 +547,9 @@ fun ReaderScreen(
                                 if (meta.isNotEmpty()) {
                                     Text(meta, style = typography.bodySmall, color = palette.muted)
                                 }
-                                Spacer(Modifier.height(8.dp))
+                                // The first markdown block is usually a section heading; give it
+                                // the same air above it that it would get mid-page.
+                                Spacer(Modifier.height(28.dp))
                             }
                         }
 
@@ -655,33 +557,14 @@ fun ReaderScreen(
                             sections,
                             key = { index, section -> "$index:${section.title.orEmpty()}" },
                             contentType = { _, _ -> "section" },
-                        ) { index, section ->
-                            val parts = remember(section.markdown) {
-                                HtmlTableParser.splitSegments(section.markdown)
-                            }
+                        ) { index, _ ->
+                            // Parsed on IO by the ViewModel; composition only reads the tree.
+                            val blocks = state.blocks.getOrNull(index).orEmpty()
                             Column(Modifier.fillMaxWidth()) {
-                                if (index > 0) Spacer(Modifier.height(20.dp))
-                                Column {
-                                    parts.forEach { seg ->
-                                            when (seg) {
-                                                is Segment.Text -> if (seg.content.isNotBlank()) {
-                                                    Markdown(
-                                                        content = seg.content,
-                                                        colors = mdColors,
-                                                        typography = mdTypography,
-                                                        padding = mdPadding,
-                                                        components = mdComponents,
-                                                    )
-                                                }
-                                                is Segment.Table -> AdaptiveTable(
-                                                    model = seg.model,
-                                                    modifier = Modifier.padding(vertical = 8.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                if (index > 0) Spacer(Modifier.height(28.dp))
+                                MarkdownContent(blocks = blocks, highlights = highlights)
                             }
+                        }
                     }
                     }
                 }

@@ -20,19 +20,27 @@ object DocNormalizer {
     )
     private val cell = Regex("""<td[^>]*>(.*?)</td>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val omittedPlaceholder = Regex("""\\?\[Omitted [^\]]*\\?]""", RegexOption.IGNORE_CASE)
+    // Removing an image placeholder often leaves its surrounding emphasis with the space that
+    // used to separate the two: `** [Omitted image "x"] Release Notes**`. CommonMark refuses
+    // to open emphasis after a space, so the markers would print literally. Trim the padding
+    // inside a bold span before the parser ever sees it.
+    private val boldPadding = Regex("""\*\*[ \t]*([^\n]*?)[ \t]*\*\*""")
     private val mediaPrefix = Regex("""(?m)^\s*(?:Description|Alt text)\s*:\s*""", RegexOption.IGNORE_CASE)
     private val altTextLabel = Regex("""\[([^\]]*?)\s*Alt text:[^\]]*]\((.*?)\)""")
     private val escapedBrackets = Regex("""\\([\[\]])""")
     // DITA emits `**Parent Topic:**[Link](...)` with no space, so markdown renders the
     // label and the link as one glued-together run.
-    private val gluedBold = Regex("""(\*\*[^*\n]{1,80}\*\*)(?=[^\s*.,;:!?)\]])""")
+    // The content must start and end with a non-space character, otherwise the closing `**` of
+    // one span and the opening `**` of the next are mistaken for a single span:
+    // `**Change** > **Administration**` would turn into `** Administration**`, which CommonMark
+    // refuses to parse as bold.
+    private val gluedBold = Regex("""(\*\*(?=\S)[^*\n]{1,80}(?<=\S)\*\*)(?=[^\s*.,;:!?)\]])""")
     // A blockquote marker must be followed by a space for the renderer to recognise emphasis
     // on the same line. `>**Bold**` would otherwise print the asterisks as literal text.
     private val tightBlockQuote = Regex("""(?m)^(\s*)>(?=[*_])""")
     // `\(CI\)` is an escape in the source; CommonMark understands it, but stripping it keeps
     // selection, search and TTS text clean.
     private val escapedParens = Regex("""\\([()])""")
-    private val htmlComment = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
     private val extraBlankLines = Regex("""\n{3,}""")
 
     // Any URL that carries the upstream layout: .../markdown/<slug>/<path>.md
@@ -57,7 +65,7 @@ object DocNormalizer {
             .replace("\u200C", "")
             .replace("\u200D", "")
 
-        text = htmlComment.replace(text, "")
+        text = stripHtmlComments(text)
         // Anchors inside an HTML table must become markdown links before the table is lifted
         // out of the stream, otherwise the table renderer sees an opaque <a> tag and the link
         // can never be resolved against the local database.
@@ -65,20 +73,98 @@ object DocNormalizer {
         text = htmlToMarkdown(text)
         text = dropDuplicateTitle(text, title)
         text = navCardTable.replace(text) { match -> navCards(match.groupValues[1]) }
-        text = omittedPlaceholder.replace(text, "")
-        text = mediaPrefix.replace(text, "")
-        text = altTextLabel.replace(text) { m ->
-            "[${m.groupValues[1].trim()}](${m.groupValues[2]})"
+        text = mapProse(text) { omittedPlaceholder.replace(it, "") }
+        text = mapProse(text, skipIndented = true) { boldPadding.replace(it, "**$1**") }
+        text = mapProse(text) { mediaPrefix.replace(it, "") }
+        text = mapProse(text) { line ->
+            altTextLabel.replace(line) { m -> "[${m.groupValues[1].trim()}](${m.groupValues[2]})" }
         }
-        text = escapedBrackets.replace(text, "$1")
+        text = mapProse(text) { escapedBrackets.replace(it, "$1") }
         text = text.replace("</table>", "</table>\n\n")
         if (slug != null) text = rewriteLinks(text, slug, currentPath)
-        text = gluedBold.replace(text, "$1 ")
-        text = tightBlockQuote.replace(text, "$1> ")
-        text = escapedParens.replace(text, "$1")
-        text = decodeEntities(text)
+        text = mapProse(text) { gluedBold.replace(it, "$1 ") }
+        text = mapProse(text) { tightBlockQuote.replace(it, "$1> ") }
+        text = mapProse(text) { escapedParens.replace(it, "$1") }
+        text = mapProse(text) { decodeEntities(it) }
 
         return extraBlankLines.replace(text, "\n\n").trim()
+    }
+
+    /** Removes HTML comments from prose, including ones that span several lines. */
+    private fun stripHtmlComments(text: String): String {
+        val out = StringBuilder(text.length)
+        var fence: String? = null
+        var inComment = false
+        for (line in text.lineSequence()) {
+            val trimmed = line.trimStart()
+            // A fence-looking line inside a multi-line comment is still part of the comment.
+            val marker = if (inComment) null else when {
+                trimmed.startsWith("```") -> "```"
+                trimmed.startsWith("~~~") -> "~~~"
+                else -> null
+            }
+            if (marker != null) {
+                if (fence == null) fence = marker else if (marker == fence) fence = null
+                out.appendLine(line)
+                continue
+            }
+            if (fence != null) {
+                out.appendLine(line)
+                continue
+            }
+            val kept = StringBuilder(line.length)
+            var i = 0
+            while (i < line.length) {
+                if (inComment) {
+                    val end = line.indexOf("-->", i)
+                    if (end < 0) break
+                    inComment = false
+                    i = end + 3
+                } else {
+                    val start = line.indexOf("<!--", i)
+                    if (start < 0) {
+                        kept.append(line, i, line.length)
+                        break
+                    }
+                    kept.append(line, i, start)
+                    inComment = true
+                    i = start + 4
+                }
+            }
+            out.appendLine(kept.toString())
+        }
+        return out.toString().removeSuffix("\n")
+    }
+
+    /**
+     * Applies a cleanup rule to prose only. Fenced code is a literal example: replacing an
+     * omitted-image placeholder or decoding an entity inside it would silently change what the
+     * reader shows. `skipIndented` additionally protects indented code blocks, whose markers are
+     * four spaces.
+     */
+    private fun mapProse(
+        text: String,
+        skipIndented: Boolean = false,
+        transform: (String) -> String,
+    ): String {
+        val out = StringBuilder(text.length)
+        var fence: String? = null
+        for (line in text.lineSequence()) {
+            val trimmed = line.trimStart()
+            val marker = when {
+                trimmed.startsWith("```") -> "```"
+                trimmed.startsWith("~~~") -> "~~~"
+                else -> null
+            }
+            if (marker != null) {
+                if (fence == null) fence = marker else if (marker == fence) fence = null
+                out.appendLine(line)
+                continue
+            }
+            val isCode = fence != null || (skipIndented && line.startsWith("    "))
+            out.appendLine(if (isCode) line else transform(line))
+        }
+        return out.toString().removeSuffix("\n")
     }
 
     /**

@@ -5,6 +5,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -18,8 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import com.passion.knownow.core.rendering.InlineMarkdownParser
 import com.passion.knownow.core.rendering.InlineNode
+import com.passion.knownow.core.rendering.MarkdownAstParser
 import com.passion.knownow.ui.theme.JetBrainsMono
 
 /**
@@ -71,6 +72,9 @@ fun inlineAnnotatedString(
     codeBackground: Color,
 ): AnnotatedString {
     val mono = JetBrainsMono
+    // Table cells and list labels recompose often; keep the parsed tree unless the source
+    // actually changes instead of re-parsing it on every scroll or tint update.
+    val nodes = remember(markdown) { MarkdownAstParser.parseInline(markdown) }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(
             color = linkColor,
@@ -120,6 +124,6 @@ fun inlineAnnotatedString(
                 }
             }
         }
-        appendNodes(InlineMarkdownParser.parse(markdown), bold = false, italic = false, strike = false)
+        appendNodes(nodes, bold = false, italic = false, strike = false)
     }
 }

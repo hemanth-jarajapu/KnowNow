@@ -125,8 +125,9 @@ dependencies {
     implementation(libs.retrofit.converter.scalars)
     implementation(libs.okhttp)
 
-    // Markdown rendering (Compose-native, Material 3)
-    implementation(libs.markdown.renderer.m3)
+    // CommonMark/GFM parsing. The reader owns the Compose rendering so inline emphasis,
+    // spacing and table cells all use the same rules.
+    implementation(libs.markdown.parser)
 
     // Token storage uses DataStore (no deprecated EncryptedSharedPreferences).
 

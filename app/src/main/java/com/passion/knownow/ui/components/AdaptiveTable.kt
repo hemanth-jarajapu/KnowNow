@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.TableRows
@@ -27,6 +28,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +72,9 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
     val columns = model.columnCount
     var gridMode by rememberSaveable(model.header, model.rows.size) { mutableStateOf(false) }
     var showAllRows by rememberSaveable(model.header, model.rows.size) { mutableStateOf(false) }
+    // A row can hold several hundred words. Reading it in a narrow card column is tiring, so
+    // a tap opens the same content in a focused sheet at full reading width.
+    var detailRow by rememberSaveable(model.header, model.rows.size) { mutableStateOf<Int?>(null) }
     val rows = if (showAllRows) model.rows else model.rows.take(MAX_TABLE_ROWS)
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -96,7 +102,7 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
                     columns <= 1 -> ListBody(rows)
                     columns == 2 -> PropertiesBody(model, rows)
                     useGrid -> GridBody(model, available, rows)
-                    else -> StackedBody(model, rows)
+                    else -> StackedBody(model, rows, onDetails = { detailRow = it })
                 }
                 if (model.rows.size > MAX_TABLE_ROWS) {
                     TextButton(
@@ -114,6 +120,9 @@ fun AdaptiveTable(model: TableModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+    detailRow?.let { index ->
+        RowDetailSheet(model = model, rowIndex = index, onDismiss = { detailRow = null })
     }
 }
 
@@ -257,7 +266,11 @@ private fun ListBody(rows: List<List<String>>) {
 }
 
 @Composable
-private fun StackedBody(model: TableModel, rows: List<List<String>>) {
+private fun StackedBody(
+    model: TableModel,
+    rows: List<List<String>>,
+    onDetails: (Int) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEachIndexed { index, row ->
@@ -296,6 +309,13 @@ private fun StackedBody(model: TableModel, rows: List<List<String>>) {
                                     )
                                 }
                             }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(
+                            onClick = { onDetails(index) },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        ) {
+                            Text("Details", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     row.forEachIndexed { column, value ->
@@ -423,6 +443,50 @@ private fun copyTable(context: Context, model: TableModel) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Table", text))
         Toast.makeText(context, "Table copied", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * A focused reading surface for one dense table row. Tables on these pages regularly hold 200+
+ * words in a single cell; a sheet gives that content the full column width and the reader's
+ * normal body style, instead of squeezing it beside a label.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RowDetailSheet(model: TableModel, rowIndex: Int, onDismiss: () -> Unit) {
+    val row = model.rows.getOrNull(rowIndex) ?: return
+    val scheme = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            InlineMarkdownText(
+                markdown = row.firstOrNull().orEmpty().ifBlank { "Row ${rowIndex + 1}" },
+                style = MaterialTheme.typography.titleLarge,
+                color = scheme.onSurface,
+            )
+            Spacer(Modifier.height(16.dp))
+            (1 until model.columnCount).forEach { column ->
+                val value = row.getOrNull(column).orEmpty()
+                if (value.isBlank()) return@forEach
+                Text(
+                    model.headerCell(column).ifBlank { "Value $column" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                InlineMarkdownText(
+                    markdown = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurface,
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
     }
 }
 

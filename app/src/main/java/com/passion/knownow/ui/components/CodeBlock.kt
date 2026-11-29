@@ -34,40 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.passion.knownow.ui.theme.JetBrainsMono
 import kotlinx.coroutines.delay
-
-/**
- * Extracts the code and language from a markdown renderer component model. The model's node
- * covers the fence (or the indented block), so the raw slice is the most faithful source.
- */
-@Composable
-fun ReaderCodeBlock(model: MarkdownComponentModel) {
-    val raw = model.content
-        .substring(
-            model.node.startOffset.coerceIn(0, model.content.length),
-            model.node.endOffset.coerceIn(0, model.content.length),
-        )
-        .trim()
-    var code = raw
-    var language: String? = null
-    val fence = when {
-        code.startsWith("```") -> "```"
-        code.startsWith("~~~") -> "~~~"
-        else -> null
-    }
-    if (fence != null) {
-        code = code.removePrefix(fence)
-        val newline = code.indexOf('\n')
-        if (newline >= 0) {
-            language = code.substring(0, newline).trim().takeIf { it.isNotEmpty() }
-            code = code.substring(newline + 1)
-        }
-        if (code.endsWith(fence)) code = code.removeSuffix(fence)
-    }
-    ReaderCodeBlock(code = code.trimEnd(), language = language)
-}
 
 /**
  * A fenced code block that keeps its indentation, scrolls sideways instead of wrapping a
@@ -88,7 +56,7 @@ fun ReaderCodeBlock(
         }
     }
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
     ) {

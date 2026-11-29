@@ -72,6 +72,17 @@ class HighlightSpansTest {
     }
 
     @Test
+    fun `a passage spanning lines is found in each block that contains a line of it`() {
+        val result = HighlightSpans.annotate(
+            "some paragraph text here",
+            listOf(highlight("first block line\nsome paragraph text here")),
+        )
+        assertEquals(1, result.spanStyles.size)
+        assertEquals(0, result.spanStyles[0].start)
+        assertEquals("some paragraph text here".length, result.spanStyles[0].end)
+    }
+
+    @Test
     fun `each saved passage tints at most one occurrence per node`() {
         val result = HighlightSpans.annotate(
             "scripting in scripts and more scripting",

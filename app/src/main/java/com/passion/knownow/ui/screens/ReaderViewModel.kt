@@ -6,7 +6,11 @@ import com.passion.knownow.core.parsing.DocNormalizer
 import com.passion.knownow.core.parsing.DocSection
 import com.passion.knownow.core.parsing.FrontmatterParser
 import com.passion.knownow.core.parsing.MarkdownToc
+import com.passion.knownow.core.rendering.HtmlTableParser
+import com.passion.knownow.core.rendering.MarkdownAstParser
+import com.passion.knownow.core.rendering.MarkdownBlock
 import com.passion.knownow.core.rendering.MarkdownTextExtractor
+import com.passion.knownow.core.rendering.Segment
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.DocumentEntity
 import com.passion.knownow.data.db.NoteEntity
@@ -26,6 +30,8 @@ import java.io.File
 data class ReaderUiState(
     val document: DocumentEntity? = null,
     val sections: List<DocSection> = emptyList(),
+    /** Parsed once off the main thread, in the same order as [sections]. */
+    val blocks: List<List<MarkdownBlock>> = emptyList(),
     val slug: String? = null,
     val publicationTitle: String? = null,
     val releaseName: String = "",
@@ -190,9 +196,22 @@ class ReaderViewModel : ViewModel() {
         }.getOrDefault("")
 
         val sections = runCatching { MarkdownToc.sections(body) }.getOrDefault(emptyList())
+        // Build the render trees here, on IO, rather than inside LazyColumn composition. A long
+        // page must not parse on the main thread while the user is scrolling into a new section.
+        val blocks = sections.map { section ->
+            runCatching {
+                HtmlTableParser.splitSegments(section.markdown).flatMap { segment ->
+                    when (segment) {
+                        is Segment.Text -> MarkdownAstParser.parseBlocks(segment.content)
+                        is Segment.Table -> listOf(MarkdownBlock.Table(segment.model))
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
         return ReaderUiState(
             document = doc,
             sections = sections,
+            blocks = blocks,
             slug = slug,
             publicationTitle = publication?.title,
             releaseName = publication?.releaseName.orEmpty(),

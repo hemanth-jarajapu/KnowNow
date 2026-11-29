@@ -74,4 +74,52 @@ class DocNormalizerTest {
         val reference = DocNormalizer.webDocReference("https://www.servicenow.com/docs/r/ea/workspace.html")
         assertEquals("ea" to "workspace.md", reference)
     }
+
+    @Test
+    fun doesNotRewriteBoldExamplesInsideCodeFences() {
+        val body = """
+            ```md
+            ** [Omitted image "x"] Release Notes**
+            ```
+        """.trimIndent()
+        assertEquals(body, DocNormalizer.normalize(body, null))
+    }
+
+    @Test
+    fun keepsHtmlCommentsInsideCodeFences() {
+        val body = """
+            ```
+            <!-- optional -->
+            <short_description xsi:type="xsd:string">String</short_description>
+            ```
+        """.trimIndent()
+        val out = DocNormalizer.normalize(body, null)
+        assertTrue(out.contains("<!-- optional -->"))
+        assertTrue(out.contains("<short_description"))
+    }
+
+    @Test
+    fun stripsMultilineCommentsWithoutConfusingTheirFenceLookingLines() {
+        val body = """
+            <!--
+            ```
+            -->
+            **Parent Topic:**[link](https://example.com)
+        """.trimIndent()
+        val out = DocNormalizer.normalize(body, null)
+        assertFalse(out.contains("<!--"))
+        assertFalse(out.contains("```"))
+        assertTrue(out.contains("**Parent Topic:** [link](https://example.com)"))
+    }
+
+    @Test
+    fun keepsSeparateBoldSpansAroundAnEntity() {
+        val body = "In **Change** &gt; **Administration** &gt; **Risk Properties**, select one."
+        val out = DocNormalizer.normalize(body, null)
+        assertEquals(
+            "In **Change** > **Administration** > **Risk Properties**, select one.",
+            out,
+        )
+        assertFalse("a bold span gained a leading space", out.contains("** ["))
+    }
 }
