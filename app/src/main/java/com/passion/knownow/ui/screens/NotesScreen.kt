@@ -29,11 +29,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,16 +72,37 @@ import com.passion.knownow.ui.components.relativeTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
+fun NotesScreen(
+    onBackClick: () -> Unit,
+    onHomeClick: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+) {
     val vm: NotesViewModel = viewModel()
     val context = LocalContext.current
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
     val docs by vm.offlineDocs.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val pendingUndo by vm.pendingUndo.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<NoteEntity?>(null) }
     var reattaching by remember { mutableStateOf<NoteEntity?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            snackbar.showSnackbar(error!!)
+            vm.clearError()
+        }
+    }
+    LaunchedEffect(pendingUndo) {
+        if (pendingUndo != null) {
+            val result = snackbar.showSnackbar("Note deleted", "Undo")
+            if (result == SnackbarResult.ActionPerformed) vm.undoDelete() else vm.consumeUndo()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -98,6 +123,9 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = onHomeClick) {
+                        Icon(Icons.Filled.Home, contentDescription = "Home")
+                    }
                     if (notes.isNotEmpty()) {
                         IconButton(onClick = {
                             val md = notes.joinToString("\n\n") {
@@ -170,9 +198,7 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                             onOpen = { onOpenDocument(note.documentId) },
                             onEdit = { editing = note },
                             onReattach = { reattaching = note },
-                            onDelete = {
-                                vm.delete(note.id)
-                            },
+                            onDelete = { vm.delete(note) },
                         )
                     }
                 }
@@ -190,7 +216,6 @@ fun NotesScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                         title = title,
                         content = content,
                         tags = tags,
-                        updatedAt = System.currentTimeMillis(),
                     )
                 )
                 editing = null
@@ -351,7 +376,7 @@ private fun NoteEditSheet(
     var tags by remember(note.id) { mutableStateOf(note.tags) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -417,7 +442,7 @@ private fun ReattachNoteSheet(
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

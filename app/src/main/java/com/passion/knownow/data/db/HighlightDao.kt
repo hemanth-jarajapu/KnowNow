@@ -43,6 +43,9 @@ interface HighlightDao {
     @Query("SELECT COUNT(*) FROM highlights")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT * FROM highlights WHERE id = :id")
+    suspend fun getById(id: Long): HighlightEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: HighlightEntity): Long
 

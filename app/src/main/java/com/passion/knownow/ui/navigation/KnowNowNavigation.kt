@@ -261,12 +261,7 @@ fun KnowNowNavigation(
                     onOpenDocument = { docId -> navController.navigate(Routes.reader(docId)) },
                     // Clear the reader entry on the way home: keeping it would make Back from
                     // Home drop the user straight back into the document they just left.
-                    onHomeClick = {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.HOME)
-                            launchSingleTop = true
-                        }
-                    },
+                    onHomeClick = { navController.closeToHome() },
                     onOpenTopic = { topicId -> navController.navigate(Routes.topic(topicId)) },
                 )
             }
@@ -295,6 +290,7 @@ fun KnowNowNavigation(
             page(Routes.NOTES) {
                 NotesScreen(
                     onBackClick = { navController.popBackStack() },
+                    onHomeClick = { navController.closeToHome() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
@@ -307,6 +303,7 @@ fun KnowNowNavigation(
             page(Routes.HIGHLIGHTS) {
                 HighlightsScreen(
                     onBackClick = { navController.popBackStack() },
+                    onHomeClick = { navController.closeToHome() },
                     onOpenDocument = { id -> navController.navigate(Routes.reader(id)) },
                 )
             }
@@ -337,6 +334,14 @@ private fun NavGraphBuilder.page(
 ) {
     composable(route) { entry ->
         NavPage { content(entry) }
+    }
+}
+
+/** Leave the current stack for Home without dropping Home itself. */
+private fun NavHostController.closeToHome() {
+    navigate(Routes.HOME) {
+        popUpTo(Routes.HOME)
+        launchSingleTop = true
     }
 }
 

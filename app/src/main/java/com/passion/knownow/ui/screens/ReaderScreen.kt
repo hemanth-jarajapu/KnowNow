@@ -80,8 +80,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -265,6 +267,25 @@ fun ReaderScreen(
     }
 
     var hideChrome by remember { mutableStateOf(false) }
+
+    // A deleted note can be brought back without hunting for it again.
+    val undoSnackbar = remember { SnackbarHostState() }
+    val pendingUndoNote by vm.pendingUndoNote.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingUndoNote) {
+        val note = pendingUndoNote ?: return@LaunchedEffect
+        val result = undoSnackbar.showSnackbar("Note deleted", "Undo")
+        if (result == SnackbarResult.ActionPerformed) vm.undoNoteDelete() else vm.consumeNoteUndo()
+    }
+    val pendingUndoHighlight by vm.pendingUndoHighlight.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingUndoHighlight) {
+        val highlight = pendingUndoHighlight ?: return@LaunchedEffect
+        val result = undoSnackbar.showSnackbar("Highlight deleted", "Undo")
+        if (result == SnackbarResult.ActionPerformed) {
+            vm.undoHighlightDelete()
+        } else {
+            vm.consumeHighlightUndo()
+        }
+    }
     val loadingState = rememberUpdatedState(state.loading)
 
     var restored by remember(documentId) { mutableStateOf(false) }
@@ -854,6 +875,13 @@ fun ReaderScreen(
                     }
                 }
 
+                SnackbarHost(
+                    hostState = undoSnackbar,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = navBarBottom + if (hideChrome) 18.dp else 100.dp),
+                )
+
                 BackToTopFab(
                     listState = listState,
                     enabled = selectedText.isBlank() && !state.loading,
@@ -889,7 +917,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showToc = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Contents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1019,7 +1047,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
             ModalBottomSheet(
                 onDismissRequest = { showSearch = false },
-                sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
                 Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                     Text("Search this page", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1090,7 +1118,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showType = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Text("Reading style", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1164,7 +1192,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showNotes = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             NoteSheet(
                 notes = notes,
@@ -1199,9 +1227,7 @@ fun ReaderScreen(
                     noteState.text = note.content
                     noteState.tags = note.tags
                 },
-                onDelete = { note ->
-                    vm.deleteNote(note.id)
-                },
+                onDelete = { note -> vm.deleteNote(note) },
             )
         }
         }
@@ -1211,7 +1237,7 @@ fun ReaderScreen(
         ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         ModalBottomSheet(
             onDismissRequest = { showHighlights = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

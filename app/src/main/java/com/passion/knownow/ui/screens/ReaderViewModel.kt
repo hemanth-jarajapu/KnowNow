@@ -99,8 +99,7 @@ class ReaderViewModel : ViewModel() {
                         canonicalUrl = document.canonicalUrl,
                         content = content,
                         tags = tags,
-                        createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                        updatedAt = System.currentTimeMillis(),
+                        createdAt = existing?.createdAt ?: 0L,
                     )
                 )
             }.isSuccess
@@ -111,8 +110,25 @@ class ReaderViewModel : ViewModel() {
         }
     }
 
-    fun deleteNote(noteId: Long) {
-        ServiceLocator.appScope.launch { runCatching { study.deleteNote(noteId) } }
+    private val _pendingUndoNote = MutableStateFlow<NoteEntity?>(null)
+    val pendingUndoNote: StateFlow<NoteEntity?> = _pendingUndoNote.asStateFlow()
+
+    fun deleteNote(note: NoteEntity) {
+        ServiceLocator.appScope.launch {
+            if (runCatching { study.deleteNote(note.id) }.isSuccess) {
+                _pendingUndoNote.value = note
+            }
+        }
+    }
+
+    fun undoNoteDelete() {
+        val note = _pendingUndoNote.value ?: return
+        _pendingUndoNote.value = null
+        ServiceLocator.appScope.launch { runCatching { study.restoreNote(note) } }
+    }
+
+    fun consumeNoteUndo() {
+        _pendingUndoNote.value = null
     }
 
     fun saveHighlight(documentId: Long, text: String, sectionIndex: Int?) {
@@ -121,8 +137,27 @@ class ReaderViewModel : ViewModel() {
         }
     }
 
+    private val _pendingUndoHighlight =
+        MutableStateFlow<com.passion.knownow.data.db.HighlightEntity?>(null)
+    val pendingUndoHighlight: StateFlow<com.passion.knownow.data.db.HighlightEntity?> =
+        _pendingUndoHighlight.asStateFlow()
+
     fun deleteHighlight(highlight: com.passion.knownow.data.db.HighlightEntity) {
-        ServiceLocator.appScope.launch { runCatching { study.deleteHighlight(highlight.id) } }
+        ServiceLocator.appScope.launch {
+            if (runCatching { study.deleteHighlight(highlight.id) }.isSuccess) {
+                _pendingUndoHighlight.value = highlight
+            }
+        }
+    }
+
+    fun undoHighlightDelete() {
+        val highlight = _pendingUndoHighlight.value ?: return
+        _pendingUndoHighlight.value = null
+        ServiceLocator.appScope.launch { runCatching { study.restoreHighlight(highlight) } }
+    }
+
+    fun consumeHighlightUndo() {
+        _pendingUndoHighlight.value = null
     }
 
     /** TTS text is produced only when the reader asks for it, not on every page open. */

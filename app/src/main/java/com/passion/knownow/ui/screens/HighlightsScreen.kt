@@ -27,11 +27,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,12 +71,29 @@ import com.passion.knownow.ui.components.relativeTime
 @Composable
 fun HighlightsScreen(
     onBackClick: () -> Unit,
+    onHomeClick: () -> Unit,
     onOpenDocument: (Long) -> Unit,
 ) {
     val vm: HighlightsViewModel = viewModel()
     val rows by vm.rows.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val pendingUndo by vm.pendingUndo.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<HighlightRow?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            snackbar.showSnackbar(error!!)
+            vm.clearError()
+        }
+    }
+    LaunchedEffect(pendingUndo) {
+        if (pendingUndo != null) {
+            val result = snackbar.showSnackbar("Highlight deleted", "Undo")
+            if (result == SnackbarResult.ActionPerformed) vm.undoDelete() else vm.consumeUndo()
+        }
+    }
     val filtered = remember(rows, query) {
         if (query.isBlank()) {
             rows
@@ -86,6 +107,7 @@ fun HighlightsScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -103,6 +125,11 @@ fun HighlightsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onHomeClick) {
+                        Icon(Icons.Filled.Home, contentDescription = "Home")
                     }
                 },
             )
@@ -154,9 +181,7 @@ fun HighlightsScreen(
                                 row = row,
                                 onOpen = { onOpenDocument(row.documentId) },
                                 onEdit = { editing = row },
-                                onDelete = {
-                                    vm.delete(row.id)
-                                },
+                                onDelete = { vm.delete(row) },
                             )
                         }
                     }
@@ -281,7 +306,7 @@ private fun HighlightEditSheet(
     var color by remember(row.id) { mutableIntStateOf(row.color) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

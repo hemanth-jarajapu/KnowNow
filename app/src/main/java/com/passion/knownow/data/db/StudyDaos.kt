@@ -46,13 +46,14 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE documentId = :documentId ORDER BY updatedAt DESC")
     fun observeForDocument(documentId: Long): Flow<List<NoteEntity>>
 
+    // The caller escapes `%`, `_` and `\` in the query so typed wildcards stay literal.
     @Query(
         """
         SELECT * FROM notes
-        WHERE title LIKE '%' || :q || '%'
-           OR content LIKE '%' || :q || '%'
-           OR tags LIKE '%' || :q || '%'
-           OR documentTitleSnapshot LIKE '%' || :q || '%'
+        WHERE title LIKE '%' || :q || '%' ESCAPE '\'
+           OR content LIKE '%' || :q || '%' ESCAPE '\'
+           OR tags LIKE '%' || :q || '%' ESCAPE '\'
+           OR documentTitleSnapshot LIKE '%' || :q || '%' ESCAPE '\'
         ORDER BY updatedAt DESC
         """
     )
@@ -88,6 +89,26 @@ interface NoteDao {
 
     @Query("UPDATE notes SET isOrphaned = 0, documentId = :newDocumentId WHERE id = :noteId")
     suspend fun reattach(noteId: Long, newDocumentId: Long)
+
+    /** One statement so attachment and its snapshots can never disagree. */
+    @Query(
+        """
+        UPDATE notes
+        SET documentId = :documentId,
+            documentTitleSnapshot = :documentTitle,
+            publicationTitleSnapshot = :publicationTitle,
+            isOrphaned = 0,
+            updatedAt = :updatedAt
+        WHERE id = :noteId
+        """
+    )
+    suspend fun reattachWithSnapshots(
+        noteId: Long,
+        documentId: Long,
+        documentTitle: String,
+        publicationTitle: String,
+        updatedAt: Long,
+    )
 }
 
 @Dao

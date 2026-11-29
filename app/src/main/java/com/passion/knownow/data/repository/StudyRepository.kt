@@ -26,7 +26,16 @@ class StudyRepository(private val db: KnowNowDatabase) {
         db.highlightDao().observeForDocument(documentId)
 
     fun observeAllNotes(query: String): Flow<List<NoteEntity>> =
-        if (query.isBlank()) db.noteDao().observeAll() else db.noteDao().search(query)
+        if (query.isBlank()) {
+            db.noteDao().observeAll()
+        } else {
+            // Escape LIKE metacharacters so a search for `100%` does not match every note.
+            val escaped = query
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            db.noteDao().search(escaped)
+        }
 
     fun observeBookmarkRows(): Flow<List<BookmarkRow>> = db.libraryDao().observeBookmarkRows()
 
@@ -42,22 +51,30 @@ class StudyRepository(private val db: KnowNowDatabase) {
 
     suspend fun deleteBookmark(documentId: Long) = db.bookmarkDao().delete(documentId)
 
-    suspend fun upsertNote(note: NoteEntity): Long = db.noteDao().upsert(note)
+    /** All note writes go through here so timestamps are consistent regardless of caller. */
+    suspend fun upsertNote(note: NoteEntity): Long {
+        val now = System.currentTimeMillis()
+        return db.noteDao().upsert(
+            note.copy(
+                createdAt = if (note.id == 0L) now else note.createdAt,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    suspend fun restoreNote(note: NoteEntity): Long = db.noteDao().upsert(note)
 
     suspend fun getNote(id: Long): NoteEntity? = db.noteDao().getById(id)
 
     suspend fun deleteNote(id: Long) = db.noteDao().deleteById(id)
 
     suspend fun reattachNote(noteId: Long, documentId: Long, documentTitle: String, publicationTitle: String) {
-        val note = db.noteDao().getById(noteId) ?: return
-        db.noteDao().upsert(
-            note.copy(
-                documentId = documentId,
-                documentTitleSnapshot = documentTitle,
-                publicationTitleSnapshot = publicationTitle,
-                isOrphaned = false,
-                updatedAt = System.currentTimeMillis(),
-            )
+        db.noteDao().reattachWithSnapshots(
+            noteId = noteId,
+            documentId = documentId,
+            documentTitle = documentTitle,
+            publicationTitle = publicationTitle,
+            updatedAt = System.currentTimeMillis(),
         )
     }
 
@@ -78,6 +95,8 @@ class StudyRepository(private val db: KnowNowDatabase) {
     )
 
     suspend fun updateHighlight(highlight: HighlightEntity) = db.highlightDao().upsert(highlight)
+
+    suspend fun restoreHighlight(highlight: HighlightEntity): Long = db.highlightDao().upsert(highlight)
 
     suspend fun deleteHighlight(id: Long) = db.highlightDao().deleteById(id)
 
