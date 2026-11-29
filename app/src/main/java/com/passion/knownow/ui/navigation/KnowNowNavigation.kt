@@ -65,6 +65,9 @@ object Routes {
 
 private const val NAV_ANIM_DURATION = 300
 
+/** Reader destinations share one reading surface; animating two of them is pure overhead. */
+private fun isReaderRoute(route: String?): Boolean = route?.startsWith("reader/") == true
+
 @Composable
 fun KnowNowNavigation(
     navController: NavHostController = rememberNavController(),
@@ -92,77 +95,115 @@ fun KnowNowNavigation(
         // the old page to the right; a tab on the right does the opposite. Other destinations
         // keep the ordinary shorter transition.
         enterTransition = {
-            val direction = tabDirection(
-                initialState.destination.route,
-                targetState.destination.route,
-            )
-            if (direction != null && direction != 0) {
-                slideInHorizontally(slideSpec) { width -> if (direction > 0) width else -width } +
-                    fadeIn(fadeSpec)
-            } else {
-                slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec)
+            val initial = initialState.destination.route
+            val target = targetState.destination.route
+            when {
+                // Two reader pages are identical shells; sliding both markdown trees is janky.
+                isReaderRoute(initial) && isReaderRoute(target) -> fadeIn(tween(0))
+                isReaderRoute(initial) || isReaderRoute(target) -> fadeIn(fadeSpec)
+                else -> {
+                    val direction = tabDirection(initial, target)
+                    if (direction != null && direction != 0) {
+                        slideInHorizontally(slideSpec) { width ->
+                            if (direction > 0) width else -width
+                        } + fadeIn(fadeSpec)
+                    } else {
+                        slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec)
+                    }
+                }
             }
         },
         exitTransition = {
-            val direction = tabDirection(
-                initialState.destination.route,
-                targetState.destination.route,
-            )
-            if (direction != null && direction != 0) {
-                slideOutHorizontally(slideSpec) { width -> if (direction > 0) -width else width } +
-                    fadeOut(fadeSpec)
-            } else {
-                slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec)
+            val initial = initialState.destination.route
+            val target = targetState.destination.route
+            when {
+                isReaderRoute(initial) && isReaderRoute(target) -> fadeOut(tween(0))
+                isReaderRoute(initial) || isReaderRoute(target) -> fadeOut(fadeSpec)
+                else -> {
+                    val direction = tabDirection(initial, target)
+                    if (direction != null && direction != 0) {
+                        slideOutHorizontally(slideSpec) { width ->
+                            if (direction > 0) -width else width
+                        } + fadeOut(fadeSpec)
+                    } else {
+                        slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec)
+                    }
+                }
             }
         },
         popEnterTransition = {
-            val direction = tabDirection(
-                initialState.destination.route,
-                targetState.destination.route,
-            )
-            if (direction != null && direction != 0) {
-                slideInHorizontally(slideSpec) { width -> if (direction > 0) width else -width } +
-                    fadeIn(fadeSpec)
-            } else {
-                slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)
+            val initial = initialState.destination.route
+            val target = targetState.destination.route
+            when {
+                isReaderRoute(initial) && isReaderRoute(target) -> fadeIn(tween(0))
+                isReaderRoute(initial) || isReaderRoute(target) -> fadeIn(fadeSpec)
+                else -> {
+                    val direction = tabDirection(initial, target)
+                    if (direction != null && direction != 0) {
+                        slideInHorizontally(slideSpec) { width ->
+                            if (direction > 0) width else -width
+                        } + fadeIn(fadeSpec)
+                    } else {
+                        slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)
+                    }
+                }
             }
         },
         popExitTransition = {
-            val direction = tabDirection(
-                initialState.destination.route,
-                targetState.destination.route,
-            )
-            if (direction != null && direction != 0) {
-                slideOutHorizontally(slideSpec) { width -> if (direction > 0) -width else width } +
-                    fadeOut(fadeSpec)
-            } else {
-                slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec)
+            val initial = initialState.destination.route
+            val target = targetState.destination.route
+            when {
+                isReaderRoute(initial) && isReaderRoute(target) -> fadeOut(tween(0))
+                isReaderRoute(initial) || isReaderRoute(target) -> fadeOut(fadeSpec)
+                else -> {
+                    val direction = tabDirection(initial, target)
+                    if (direction != null && direction != 0) {
+                        slideOutHorizontally(slideSpec) { width ->
+                            if (direction > 0) -width else width
+                        } + fadeOut(fadeSpec)
+                    } else {
+                        slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec)
+                    }
+                }
             }
         },
         // Predictive back: these transitions are seeked directly by the system gesture,
         // so every pixel of the drag maps to the animation progress.
         predictivePopEnterTransition = predictivePopEnter@ {
-            // The previous page is revealed underneath and expands back to full size.
-            scaleIn(
-                animationSpec = tween(navDuration),
-                initialScale = 0.9f,
-                transformOrigin = TransformOrigin(0f, 0.5f),
-            )
+            val betweenReaders = isReaderRoute(initialState.destination.route) &&
+                isReaderRoute(targetState.destination.route)
+            if (betweenReaders) {
+                // No gesture seeking of two markdown trees: swap instantly instead.
+                fadeIn(tween(0))
+            } else {
+                // The previous page is revealed underneath and expands back to full size.
+                scaleIn(
+                    animationSpec = tween(navDuration),
+                    initialScale = 0.9f,
+                    transformOrigin = TransformOrigin(0f, 0.5f),
+                )
+            }
         },
         predictivePopExitTransition = predictivePopExit@ { swipeEdge ->
-            // Swiping from the left sends the page right; a right-edge gesture mirrors it.
-            val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
-            slideOutHorizontally(tween(navDuration)) { width ->
-                (width * direction).toInt()
-            } +
-                scaleOut(
-                    animationSpec = tween(navDuration),
-                    targetScale = 0.9f,
-                    transformOrigin = TransformOrigin(
-                        pivotFractionX = if (direction > 0f) 1f else 0f,
-                        pivotFractionY = 0.5f,
-                    ),
-                )
+            val betweenReaders = isReaderRoute(initialState.destination.route) &&
+                isReaderRoute(targetState.destination.route)
+            if (betweenReaders) {
+                fadeOut(tween(0))
+            } else {
+                // Swiping from the left sends the page right; a right-edge gesture mirrors it.
+                val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
+                slideOutHorizontally(tween(navDuration)) { width ->
+                    (width * direction).toInt()
+                } +
+                    scaleOut(
+                        animationSpec = tween(navDuration),
+                        targetScale = 0.9f,
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = if (direction > 0f) 1f else 0f,
+                            pivotFractionY = 0.5f,
+                        ),
+                    )
+            }
         },
     ) {
             page(Routes.HOME) {
