@@ -10,14 +10,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.passion.knownow.ui.components.NavigationRailBreakpoint
 import com.passion.knownow.ui.navigation.AppNavigationBar
 import com.passion.knownow.ui.navigation.AppNavigationRail
 import com.passion.knownow.ui.navigation.KnowNowNavigation
@@ -78,7 +84,9 @@ private fun AppShell() {
         route != com.passion.knownow.ui.navigation.Routes.DOWNLOADS
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 840.dp
+        // Medium windows (tablets in portrait, phones in landscape) already have enough
+        // width for a rail, and the rail gives the page back its bottom height.
+        val expanded = maxWidth >= NavigationRailBreakpoint
         Row(Modifier.fillMaxSize()) {
             if (expanded && showChrome) {
                 AppNavigationRail(
@@ -86,10 +94,31 @@ private fun AppShell() {
                     navController = navController,
                     modifier = Modifier
                         .statusBarsPadding()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        // Keep the rail clear of a landscape camera cutout on the start edge.
+                        .windowInsetsPadding(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Start)
+                        ),
                 )
             }
-            Column(Modifier.weight(1f).fillMaxSize()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    // With a rail there is no bottom bar to absorb the gesture area, so the
+                    // page content has to end above the system navigation bar itself.
+                    .then(
+                        if (expanded && showChrome) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .windowInsetsPadding(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.End)
+                                )
+                        } else {
+                            Modifier
+                        }
+                    ),
+            ) {
                 // Only this area participates in the NavHost transition. The bar is a sibling
                 // outside it, so switching tabs never animates the bar.
                 Box(Modifier.weight(1f).fillMaxWidth()) {

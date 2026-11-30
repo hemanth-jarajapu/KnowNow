@@ -24,9 +24,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -100,6 +105,7 @@ import com.passion.knownow.data.db.ReleaseEntity
 import com.passion.knownow.ui.components.BottomDock
 import com.passion.knownow.ui.components.BottomDockActiveFilter
 import com.passion.knownow.ui.components.BottomDockSelector
+import com.passion.knownow.ui.components.ContentMaxWidth
 import com.passion.knownow.ui.components.TopicCard
 import com.passion.knownow.ui.components.formatBytes
 
@@ -116,6 +122,16 @@ fun DiscoverScreen(
     var showDownloadAll by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .widthIn(max = ContentMaxWidth)
+                .fillMaxWidth(),
+        ) {
         DiscoverHeader()
 
         when {
@@ -127,13 +143,15 @@ fun DiscoverScreen(
                     onRefresh = vm::refreshEverything,
                     modifier = Modifier.weight(1f),
                 ) {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 420.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     state.error?.let { error ->
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
@@ -154,7 +172,7 @@ fun DiscoverScreen(
                     // The error and the empty state say different things, so only one of them
                     // is shown: a failed load is not an empty catalogue.
                     if (state.error == null && state.visiblePublications.isEmpty() && !state.loading) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 if (state.query.isBlank()) {
                                     "No topics in this release yet."
@@ -167,7 +185,7 @@ fun DiscoverScreen(
                             )
                         }
                     }
-                    items(state.visiblePublications, key = { it.id }) { pub ->
+                    gridItems(state.visiblePublications, key = { it.id }) { pub ->
                         val selected = pub.id in state.selection
                         val ready = pub.status == PublicationStatus.READY
                         // A completed task is history, not live progress; showing it here made
@@ -212,6 +230,8 @@ fun DiscoverScreen(
                 }
                 }
             }
+        }
+        }
         }
 
         if (state.selectionMode) {

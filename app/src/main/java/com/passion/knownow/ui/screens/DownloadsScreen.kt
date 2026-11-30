@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.DownloadState
 import com.passion.knownow.data.db.DownloadTaskEntity
+import com.passion.knownow.ui.components.CenteredContent
 import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.taskStatusLabel
 
@@ -78,8 +80,12 @@ fun DownloadsScreen(
             )
         },
     ) { padding ->
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -187,6 +193,7 @@ fun DownloadsScreen(
                 }
             }
         }
+    }
     }
 }
 

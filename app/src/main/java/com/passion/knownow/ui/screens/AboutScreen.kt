@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.passion.knownow.ui.components.CenteredContent
+import com.passion.knownow.ui.components.FormContentMaxWidth
 
 private const val PRIVACY_URL = "https://hemanth-jarajapu.github.io/KnowNow/privacy.html"
 
@@ -74,10 +76,13 @@ fun AboutScreen(onBackClick: () -> Unit) {
             )
         },
     ) { padding ->
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
@@ -121,6 +126,7 @@ fun AboutScreen(onBackClick: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(32.dp))
+        }
         }
     }
 }

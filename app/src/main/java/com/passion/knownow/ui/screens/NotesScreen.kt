@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.NoteEntity
 import com.passion.knownow.data.db.OfflineDocRow
+import com.passion.knownow.ui.components.CenteredContent
 import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.components.relativeTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,7 +154,11 @@ fun NotesScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             if (notes.isNotEmpty()) {
                 OutlinedTextField(
                     value = query,
@@ -203,6 +209,7 @@ fun NotesScreen(
                     }
                 }
             }
+        }
         }
     }
 

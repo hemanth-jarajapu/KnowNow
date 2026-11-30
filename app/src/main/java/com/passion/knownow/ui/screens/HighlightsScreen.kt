@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.HighlightRow
 import com.passion.knownow.data.db.HighlightEntity
+import com.passion.knownow.ui.components.CenteredContent
 import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.components.relativeTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,8 +137,12 @@ fun HighlightsScreen(
             )
         },
     ) { padding ->
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
         if (rows.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 EmptyState(
                     title = "No highlights yet",
                     body = "Select text while reading and tap Highlight. Your passages are collected here with a link back to the page.",
@@ -144,7 +150,7 @@ fun HighlightsScreen(
                 )
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(Modifier.fillMaxSize().imePadding()) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -187,6 +193,7 @@ fun HighlightsScreen(
                     }
                 }
             }
+        }
         }
     }
 

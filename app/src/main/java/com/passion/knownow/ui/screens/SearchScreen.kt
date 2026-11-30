@@ -6,14 +6,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -44,6 +48,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.ui.components.BottomDock
+import com.passion.knownow.ui.components.ContentMaxWidth
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.relativeTime
 
@@ -62,14 +67,23 @@ fun SearchScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
+        Box(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 420.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = ContentMaxWidth)
+                .fillMaxWidth(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
                 if (state.query.isBlank()) {
                     if (state.recent.isEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyState(
                                 title = "Search your docs",
                                 body = "Search reads the full text of every downloaded page. Try a term like 'workflow', 'ACL' or a field name.",
@@ -77,7 +91,7 @@ fun SearchScreen(
                             )
                         }
                     } else {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "RECENTLY READ",
                                 style = MaterialTheme.typography.labelSmall,
@@ -121,7 +135,7 @@ fun SearchScreen(
                         }
                     }
                 } else if (state.results.isEmpty()) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             Modifier.fillMaxWidth().padding(vertical = 40.dp),
                             contentAlignment = Alignment.Center,
@@ -138,7 +152,7 @@ fun SearchScreen(
                         }
                     }
                 } else {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "${state.results.size} result${if (state.results.size == 1) "" else "s"}",
                             style = MaterialTheme.typography.labelSmall,
@@ -182,6 +196,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
 
         BottomDock {
             OutlinedTextField(

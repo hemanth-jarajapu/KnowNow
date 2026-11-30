@@ -8,15 +8,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,11 +29,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -66,6 +71,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -94,6 +100,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -127,11 +134,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passion.knownow.core.parsing.DocNormalizer
+import com.passion.knownow.core.parsing.DocSection
 import com.passion.knownow.core.rendering.MarkdownTextExtractor
 import com.passion.knownow.data.ServiceLocator
 import com.passion.knownow.data.db.NoteEntity
 import com.passion.knownow.data.repository.DocLinkTarget
 import com.passion.knownow.ui.components.MarkdownContent
+import com.passion.knownow.ui.components.ReaderRailBreakpoint
+import com.passion.knownow.ui.components.readerTextMaxWidth
+import com.passion.knownow.ui.theme.ReaderPalette
 import com.passion.knownow.ui.theme.ReaderTheme
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
@@ -366,6 +377,9 @@ fun ReaderScreen(
     }
 
     var showToc by remember { mutableStateOf(false) }
+    // Wide screens get a standing contents rail; phones keep the existing sheet.
+    var showContentsRail by rememberSaveable { mutableStateOf(true) }
+    var tocTopicMode by rememberSaveable { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var readerMenu by remember { mutableStateOf(false) }
     var showType by remember { mutableStateOf(false) }
@@ -438,7 +452,7 @@ fun ReaderScreen(
     ReaderTheme(mode = readerTheme, fontScale = fontScale) {
         val typography = MaterialTheme.typography
         androidx.compose.runtime.CompositionLocalProvider(LocalUriHandler provides uriHandler) {
-            Box(
+            BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
@@ -448,6 +462,11 @@ fun ReaderScreen(
                         detectTapGestures { if (!loadingState.value) hideChrome = !hideChrome }
                     },
             ) {
+                val wideReader = maxWidth >= ReaderRailBreakpoint
+                val readingWidth = readerTextMaxWidth(maxWidth)
+                // The rail occupies a 260dp slot (the 16dp start inset lives inside it).
+                // Used to keep the floating action bar centred under the reading pane.
+                val railInset = if (wideReader && showContentsRail && !hideChrome) 260.dp else 0.dp
                 // A link to a topic that isn't on the device: offer the download instead of
                 // silently throwing the reader into a browser.
                 topicOffer?.let { offer ->
@@ -539,12 +558,33 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    else -> SelectionContainer(state = selectionState) {
+                    else -> Row(Modifier.fillMaxSize()) {
+                    if (wideReader && showContentsRail && !hideChrome) {
+                        ReaderContentsRail(
+                            sections = sections,
+                            listState = listState,
+                            palette = palette,
+                            topPadding = topInset + 72.dp,
+                            bottomPadding = navBarBottom + 96.dp,
+                            onJump = { index -> pendingJump = index + 1 },
+                            onOpenAllPages = {
+                                tocTopicMode = true
+                                showToc = true
+                            },
+                        )
+                    }
+                    SelectionContainer(
+                        state = selectionState,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .widthIn(max = 620.dp)
+                            .widthIn(max = readingWidth)
                             .fillMaxHeight(),
                         contentPadding = PaddingValues(
                             start = 22.dp,
@@ -596,6 +636,8 @@ fun ReaderScreen(
                                 MarkdownContent(blocks = blocks, highlights = highlights)
                             }
                         }
+                    }
+                    }
                     }
                     }
                 }
@@ -659,6 +701,9 @@ fun ReaderScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .windowInsetsPadding(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
                                 .padding(start = 6.dp, end = 6.dp, top = topInset + 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -692,9 +737,17 @@ fun ReaderScreen(
                         shadowElevation = 8.dp,
                         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                     ) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(start = railInset),
+                            contentAlignment = Alignment.Center,
+                        ) {
                         Row(
                             Modifier
+                                .widthIn(max = 720.dp)
                                 .fillMaxWidth()
+                                .windowInsetsPadding(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
                                 .navigationBarsPadding()
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -710,7 +763,14 @@ fun ReaderScreen(
                                 "Next",
                                 enabled = state.nextId != null,
                             ) { state.nextId?.let(onOpenDocument) }
-                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") { showToc = true }
+                            ReaderAction(Icons.AutoMirrored.Filled.List, "Contents") {
+                                if (wideReader) {
+                                    showContentsRail = !showContentsRail
+                                } else {
+                                    tocTopicMode = false
+                                    showToc = true
+                                }
+                            }
                             ReaderAction(Icons.Filled.FormatSize, "Theme") { showType = true }
                             Box {
                                 ReaderAction(Icons.Filled.MoreVert, "More") { readerMenu = true }
@@ -801,6 +861,7 @@ fun ReaderScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 // Selection actions. The system copy toolbar still appears; these add the two
@@ -812,7 +873,7 @@ fun ReaderScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            start = 16.dp,
+                            start = 16.dp + railInset,
                             end = 16.dp,
                             // The toolbar rests on top of the reading bar, so it has to move up
                             // with it instead of floating over the page.
@@ -879,7 +940,10 @@ fun ReaderScreen(
                     hostState = undoSnackbar,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = navBarBottom + if (hideChrome) 18.dp else 100.dp),
+                        .padding(
+                            start = railInset,
+                            bottom = navBarBottom + if (hideChrome) 18.dp else 100.dp,
+                        ),
                 )
 
                 BackToTopFab(
@@ -898,7 +962,7 @@ fun ReaderScreen(
 
     if (showToc) {
         var tocQuery by remember { mutableStateOf("") }
-        var topicMode by remember { mutableStateOf(false) }
+        var topicMode by remember { mutableStateOf(tocTopicMode) }
         val tocItems = remember(sections, tocQuery) {
             sections.mapIndexedNotNull { index, section ->
                 val title = section.title ?: return@mapIndexedNotNull null
@@ -1293,6 +1357,119 @@ fun ReaderScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        }
+    }
+}
+
+private data class ReaderSectionEntry(
+    val index: Int,
+    val level: Int,
+    val title: String,
+)
+
+/**
+ * The tablet/landscape replacement for the Contents sheet: a standing outline that keeps the
+ * current section visible while the document scrolls. It deliberately shows only headings;
+ * the sheet remains the place for search and jumping between pages in the topic.
+ */
+@Composable
+private fun ReaderContentsRail(
+    sections: List<DocSection>,
+    listState: LazyListState,
+    palette: ReaderPalette,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    onJump: (Int) -> Unit,
+    onOpenAllPages: () -> Unit,
+) {
+    val entries = remember(sections) {
+        sections.mapIndexedNotNull { index, section ->
+            section.title?.let { ReaderSectionEntry(index, section.level, it) }
+        }
+    }
+    val currentSectionIndex by remember(listState) {
+        derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
+    }
+    Surface(
+        modifier = Modifier
+            .width(260.dp)
+            .fillMaxHeight()
+            .padding(start = 16.dp, top = topPadding, bottom = bottomPadding)
+            // Taps in the rail must not bubble up and toggle the reader chrome.
+            .pointerInput(Unit) { detectTapGestures { } },
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface.copy(alpha = 0.55f),
+        contentColor = palette.text,
+        border = BorderStroke(1.dp, palette.muted.copy(alpha = 0.12f)),
+    ) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text(
+                    "ON THIS PAGE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent,
+                )
+                Text(
+                    if (entries.isEmpty()) "No headings" else "${entries.size} sections",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = palette.muted.copy(alpha = 0.15f))
+            if (entries.isEmpty()) {
+                Text(
+                    "This page has no section headings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    modifier = Modifier.padding(16.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    items(entries, key = { it.index }) { entry ->
+                        val selected = entry.index == currentSectionIndex
+                        Surface(
+                            onClick = { onJump(entry.index) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) {
+                                palette.accent.copy(alpha = 0.14f)
+                            } else {
+                                Color.Transparent
+                            },
+                            contentColor = if (selected) palette.accent else palette.text,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                entry.title,
+                                style = if (entry.level <= 2) {
+                                    MaterialTheme.typography.bodyMedium
+                                } else {
+                                    MaterialTheme.typography.bodySmall
+                                },
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    start = ((entry.level - 1).coerceAtLeast(0) * 10 + 10).dp,
+                                    end = 10.dp,
+                                    top = 8.dp,
+                                    bottom = 8.dp,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = palette.muted.copy(alpha = 0.15f))
+            TextButton(
+                onClick = onOpenAllPages,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            ) {
+                Text("All topic pages", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

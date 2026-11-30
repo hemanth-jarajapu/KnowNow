@@ -51,7 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.BookmarkRow
+import com.passion.knownow.ui.components.CenteredContent
 import com.passion.knownow.ui.components.EmptyState
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.components.relativeTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,8 +96,12 @@ fun BookmarksScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
             )
         },
     ) { padding ->
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
         if (rows.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 EmptyState(
                     title = "No bookmarks yet",
                     body = "Open any page and tap the bookmark icon in the reader bar to keep it here.",
@@ -103,7 +109,7 @@ fun BookmarksScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                 )
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(Modifier.fillMaxSize().imePadding()) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -147,6 +153,7 @@ fun BookmarksScreen(onBackClick: () -> Unit, onOpenDocument: (Long) -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }

@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
+import com.passion.knownow.ui.components.CenteredContent
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.theme.ReaderThemeMode
 import com.passion.knownow.ui.theme.ThemeMode
 import com.passion.knownow.ui.theme.readerPalette
@@ -101,10 +103,13 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted -> notificationsGranted = granted }
 
+    CenteredContent(
+        modifier = Modifier.padding(padding),
+        maxWidth = FormContentMaxWidth,
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(padding)
             .imePadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -284,6 +289,7 @@ fun SettingsScreen(
                 )
             }
         }
+    }
     }
 
     if (showClearHistory) {

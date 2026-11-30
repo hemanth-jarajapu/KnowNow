@@ -91,6 +91,8 @@ import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.data.db.PublicationStatus
 import com.passion.knownow.ui.components.BottomDock
 import com.passion.knownow.ui.components.BottomDockActiveFilter
+import com.passion.knownow.ui.components.CenteredContent
+import com.passion.knownow.ui.components.ContentMaxWidth
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.formatCount
@@ -194,6 +196,7 @@ fun TopicScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+        CenteredContent(maxWidth = ContentMaxWidth) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -295,6 +298,7 @@ fun TopicScreen(
             }
         }
         }
+    }
     }
     }
 

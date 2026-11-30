@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.RecentDocRow
+import com.passion.knownow.ui.components.CenteredContent
 import com.passion.knownow.ui.components.ContinueReadingCard
 import com.passion.knownow.ui.components.EmptyState
 import com.passion.knownow.ui.components.SectionHeader
@@ -79,8 +80,9 @@ fun LibraryScreen(
     val earlier = if (latest != null) state.recent.drop(1) else state.recent
     val hasDownloads = state.documentCount > 0
 
+    CenteredContent(modifier = Modifier.padding(padding)) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -170,6 +172,7 @@ fun LibraryScreen(
                 )
             }
         }
+    }
     }
 }
 

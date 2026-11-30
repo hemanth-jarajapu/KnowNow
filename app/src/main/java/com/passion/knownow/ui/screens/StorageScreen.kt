@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passion.knownow.data.db.PublicationEntity
 import com.passion.knownow.data.db.ReleaseEntity
+import com.passion.knownow.ui.components.CenteredContent
+import com.passion.knownow.ui.components.FormContentMaxWidth
 import com.passion.knownow.ui.components.formatBytes
 import com.passion.knownow.ui.components.formatCount
 
@@ -108,8 +110,12 @@ fun StorageScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        CenteredContent(
+            modifier = Modifier.padding(padding),
+            maxWidth = FormContentMaxWidth,
+        ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -250,6 +256,7 @@ fun StorageScreen(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+        }
         }
     }
 
