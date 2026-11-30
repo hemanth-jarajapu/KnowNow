@@ -467,6 +467,12 @@ fun ReaderScreen(
                 // The rail occupies a 260dp slot (the 16dp start inset lives inside it).
                 // Used to keep the floating action bar centred under the reading pane.
                 val railInset = if (wideReader && showContentsRail && !hideChrome) 260.dp else 0.dp
+                // The scroll container spans the whole pane so a swipe in the side margins
+                // also scrolls. Equal padding keeps the text at the readable measure.
+                val paneWidth = maxWidth - railInset
+                val horizontalPadding = 22.dp + (
+                    (paneWidth - readingWidth).value / 2f
+                ).coerceAtLeast(0f).dp
                 // A link to a topic that isn't on the device: offer the download instead of
                 // silently throwing the reader into a browser.
                 topicOffer?.let { offer ->
@@ -577,18 +583,12 @@ fun ReaderScreen(
                         state = selectionState,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                    Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .widthIn(max = readingWidth)
-                            .fillMaxHeight(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 22.dp,
-                            end = 22.dp,
+                            start = horizontalPadding,
+                            end = horizontalPadding,
                             top = topInset + 72.dp,
                             bottom = navBarBottom + 96.dp,
                         ),
@@ -636,7 +636,6 @@ fun ReaderScreen(
                                 MarkdownContent(blocks = blocks, highlights = highlights)
                             }
                         }
-                    }
                     }
                     }
                     }

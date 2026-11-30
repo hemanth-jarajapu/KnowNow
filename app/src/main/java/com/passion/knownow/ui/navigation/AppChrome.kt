@@ -1,6 +1,7 @@
 package com.passion.knownow.ui.navigation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,9 +87,9 @@ fun TopLevelScaffold(
 }
 
 /** Total bar height: the items plus the gesture strip, all inside one flush surface. */
-private val BarHeight = 76.dp
+private val BarHeight = 78.dp
 /** Padding inside the bar that lifts the icons clear of the gesture pill. */
-private val GestureStrip = 14.dp
+private val GestureStrip = 16.dp
 /** A little breathing room above the icons, taken back from the strip below. */
 private val IconTopInset = 4.dp
 
@@ -127,11 +128,13 @@ fun AppNavigationBar(
                     selected = currentRoute == destination.route,
                     onClick = { navController.navigateToTab(destination.route) },
                     icon = {
-                        Icon(
-                            destination.icon,
-                            contentDescription = destination.label,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        Box(Modifier.padding(bottom = 2.dp)) {
+                            Icon(
+                                destination.icon,
+                                contentDescription = destination.label,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     },
                     label = { Text(destination.label) },
                     colors = NavigationBarItemDefaults.colors(
@@ -161,11 +164,13 @@ fun AppNavigationRail(
                 selected = currentRoute == destination.route,
                 onClick = { navController.navigateToTab(destination.route) },
                 icon = {
-                    Icon(
-                        destination.icon,
-                        contentDescription = destination.label,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    Box(Modifier.padding(bottom = 2.dp)) {
+                        Icon(
+                            destination.icon,
+                            contentDescription = destination.label,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 },
                 label = { Text(destination.label) },
             )
